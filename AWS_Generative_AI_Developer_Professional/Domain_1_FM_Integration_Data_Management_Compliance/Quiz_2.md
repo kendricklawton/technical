@@ -309,7 +309,7 @@ An engineering team is ingesting 50,000 scanned PDF equipment manuals containing
 Which two native parsing options available in the Amazon Bedrock Knowledge Base Data Source configuration (`parsingConfiguration`) will solve this problem? (Choose TWO.)
 
 - **A.** Configure `parsingStrategy = "BEDROCK_DATA_AUTOMATION"`, which uses Amazon Bedrock Data Automation to parse multimodal PDF layouts, tables, and embedded figures during Knowledge Base ingestion.
-- **B.** Configure `parsingStrategy = "BEDROCK_FOUNDATION_MODEL"` and specify a multimodal foundation model ARN (such as `anthropic.claude-3-5-sonnet-20241022-v2:0` or `amazon.nova-pro-v1:0`) with custom parsing prompt instructions to extract tables as Markdown and describe hydraulic diagrams.
+- **B.** Configure `parsingStrategy = "BEDROCK_FOUNDATION_MODEL"` and specify a multimodal foundation model ARN (such as `anthropic.claude-sonnet-4-6` or `amazon.nova-pro-v1:0`) with custom parsing prompt instructions to extract tables as Markdown and describe hydraulic diagrams.
 - **C.** Keep the Default text parser, but change the vector store from OpenSearch Serverless to Amazon PineCone.
 - **D.** Set `chunkingStrategy = "NONE"` so the Default parser skips OCR entirely.
 - **E.** Enable Cross-Region Inference on the `amazon.titan-embed-text-v2:0` embedding model.
@@ -322,7 +322,7 @@ Which two native parsing options available in the Amazon Bedrock Knowledge Base 
 #### Explanation
 Amazon Bedrock Knowledge Bases provides two advanced native parsing strategies in `vectorIngestionConfiguration.parsingConfiguration` to overcome the limitations of standard text-only PDF extraction:
 - **Why A is correct**: **`BEDROCK_DATA_AUTOMATION`** invokes Amazon Bedrock Data Automation natively during Knowledge Base ingestion to turn complex multimodal documents, tables, and visual diagrams into rich structured Markdown chunks.
-- **Why B is correct**: **`BEDROCK_FOUNDATION_MODEL`** uses a multimodal FM (such as Claude 3.5 Sonnet or Amazon Nova Pro/Lite) to visually inspect each PDF page, transcribe complex nested tables accurately, and generate natural-language descriptions of diagrams and charts before chunking.
+- **Why B is correct**: **`BEDROCK_FOUNDATION_MODEL`** uses a multimodal FM (such as Claude Sonnet 4.6 or Amazon Nova Pro/Lite) to visually inspect each PDF page, transcribe complex nested tables accurately, and generate natural-language descriptions of diagrams and charts before chunking.
 
 #### Distractor Analysis
 - **Why C is incorrect**: Changing the downstream vector store does not fix information lost during the upstream PDF parsing phase.

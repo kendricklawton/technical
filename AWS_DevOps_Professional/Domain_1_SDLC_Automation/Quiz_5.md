@@ -239,7 +239,7 @@ The **`git-remote-codecommit`** extension provides the standard mechanism for in
 AWS CodeCommit publishes distinct event types to Amazon EventBridge for pull request lifecycle events:  
 - `CodeCommit Pull Request State Change`: Fires when a pull request is created, updated, merged, or closed.  
 - `CodeCommit Comment on Pull Request`: Fires when an inline or general review comment is submitted.  
-Matching these two event types in an EventBridge rule allows routing notifications to Amazon SNS and AWS Chatbot for Slack integration.
+Matching these two event types in an EventBridge rule allows routing notifications to Amazon SNS and Amazon Q Developer in chat applications for Slack integration.
 
 ---
 

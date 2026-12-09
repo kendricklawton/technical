@@ -11,7 +11,8 @@ The **OffSec Web Expert (OSWE)** certifies advanced **white-box** web applicatio
   - **Authentication Bypass / access as a privileged user** — reach an authenticated or admin context you should not have.
   - **Remote Code Execution** — chain from that access to code execution on the server.
 - **Proof:** retrieve the required `proof.txt`/flag values AND demonstrate the vulnerability via your own exploit.
-- **The automation requirement:** for full marks you must supply a **standalone exploit script** (typically Python) that runs the complete chain with a single command — no manual steps.
+- **The automation requirement:** for full marks you must supply **one functional PoC script per target** (typically Python) that chains every vulnerability with a single command and no user interaction. A listener or web server you start beforehand is acceptable.
+- **Restrictions:** no source-code analysers (static/SAST tools), automatic exploitation tools, mass vulnerability scanners, or AI chatbots/LLMs. Do not mount the exam source remotely (`sshfs`, SFTP mounts) or download source/files from the exam environment to your machine — review it on the provided debug machines. Allowed examples: Nmap, Nikto, Burp Suite Community, DirBuster, `msfvenom`, `ysoserial`. X11 forwarding is fine. You get 50 reverts (with one counter reset), and results arrive within 10 business days. Scaled scoring applies only to OSCP+; OSWE keeps the fixed 85/100 pass mark.
 
 ### What Makes OSWE Different
 - **Source code is the primary attack surface.** You trace user input from **sources** (request parameters) to dangerous **sinks** (query builders, deserialisers, template engines, file writes).

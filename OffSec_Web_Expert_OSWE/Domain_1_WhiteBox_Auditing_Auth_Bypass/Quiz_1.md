@@ -6,17 +6,17 @@
 
 **Q1.** You are handed a 40k-line Java codebase and need to find the RCE sink quickly. Which review direction is most efficient as a first pass?
 
-- A. Sinks-to-sources: grep dangerous functions, then trace backward to user input.
+- A. Line-by-line from the first file alphabetically until a bug appears.
 - B. Sources-to-sinks: enumerate every request parameter and follow each one forward.
-- C. Line-by-line from the first file alphabetically until a bug appears.
+- C. Sinks-to-sources: grep dangerous functions, then trace backward to user input.
 - D. Run the app and fuzz endpoints until one errors, then read that code.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** On a large codebase, grepping sinks (`readObject`, `exec`, `Statement` concat) and tracing backward quickly narrows thousands of lines to a handful of candidates.
+**C.** On a large codebase, grepping sinks (`readObject`, `exec`, `Statement` concat) and tracing backward quickly narrows thousands of lines to a handful of candidates.
 
+- **A** is hopelessly inefficient.
 - **B** is thorough but slow as a *first* pass on 40k lines; better once you have a candidate.
-- **C** is hopelessly inefficient.
 - **D** is black-box fuzzing — it ignores the source advantage OSWE is built on.
 </details>
 
@@ -24,17 +24,17 @@
 
 **Q2.** In a Spring app, which artifact most directly tells you *which routes skip authentication*?
 
-- A. The security filter chain / `WebSecurityConfigurerAdapter` configuration.
+- A. The log4j configuration file.
 - B. The `pom.xml` dependency list.
-- C. The log4j configuration file.
+- C. The security filter chain / `WebSecurityConfigurerAdapter` configuration.
 - D. The database migration scripts.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Spring Security's filter-chain config (`http.authorizeRequests()`/`SecurityFilterChain`) declares which paths are permitted anonymously — the direct answer to "what skips auth?".
+**C.** Spring Security's filter-chain config (`http.authorizeRequests()`/`SecurityFilterChain`) declares which paths are permitted anonymously — the direct answer to "what skips auth?".
 
+- **A** is logging config.
 - **B** lists libraries (useful for known-CVE gadgets, not route auth).
-- **C** is logging config.
 - **D** is schema, not access control.
 </details>
 
@@ -42,36 +42,36 @@
 
 **Q3.** You decompiled a `.jar` but one class shows garbled control flow. What is the pragmatic next step?
 
-- A. Try a different decompiler (CFR/Procyon/Fernflower) since each handles constructs differently.
+- A. Skip all of the app's logic and fuzz blindly.
 - B. Conclude the class is encrypted and unreadable.
 - C. Rewrite the class from scratch by guessing its behaviour.
-- D. Skip all of the app's logic and fuzz blindly.
+- D. Try a different decompiler (CFR/Procyon/Fernflower) since each handles constructs differently.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Decompilers vary; a construct that defeats one (lambdas, switch-on-string) often decompiles cleanly in another. Cross-check.
+**D.** Decompilers vary; a construct that defeats one (lambdas, switch-on-string) often decompiles cleanly in another. Cross-check.
 
+- **A** abandons the white-box advantage.
 - **B** is usually wrong: garbled output means decompiler limitations, not encryption.
 - **C** wastes time and is error-prone.
-- **D** abandons the white-box advantage.
 </details>
 
 ---
 
 **Q4.** Why set a breakpoint at a sink rather than trusting your read of the code?
 
-- A. It proves reachability and reveals the exact payload shape (encoding, escaping, type) reaching the sink.
+- A. It bypasses authentication so you can skip the bypass step.
 - B. It automatically patches the vulnerability for the report.
 - C. It is the only way to decompile the surrounding method.
-- D. It bypasses authentication so you can skip the bypass step.
+- D. It proves reachability and reveals the exact payload shape (encoding, escaping, type) reaching the sink.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A breakpoint confirms the path executes and shows the precise value at the sink — the information that makes your exploit deterministic.
+**D.** A breakpoint confirms the path executes and shows the precise value at the sink — the information that makes your exploit deterministic.
 
+- **A** is wrong: a breakpoint does not bypass auth.
 - **B** is wrong: debugging observes, it does not patch.
 - **C** is wrong: decompilation is static; debugging is dynamic.
-- **D** is wrong: a breakpoint does not bypass auth.
 </details>
 
 ---
@@ -96,16 +96,16 @@
 
 **Q6.** You find `node --inspect` is enabled on a dev build of the target. For your review, what is its value?
 
-- A. Attach a debugger to set breakpoints and watch variables as requests execute.
-- B. It grants shell access to the host automatically.
+- A. It grants shell access to the host automatically.
+- B. Attach a debugger to set breakpoints and watch variables as requests execute.
 - C. It decompiles minified client-side JavaScript into original source.
 - D. It disables authentication on all routes while active.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `--inspect` exposes the V8 debugger so you can breakpoint server code and inspect runtime values — dynamic confirmation of a path.
+**B.** `--inspect` exposes the V8 debugger so you can breakpoint server code and inspect runtime values — dynamic confirmation of a path.
 
-- **B** overstates (though an exposed inspector on a reachable interface is itself a serious risk, it is a debugger, not an auto-shell).
+- **A** overstates (though an exposed inspector on a reachable interface is itself a serious risk, it is a debugger, not an auto-shell).
 - **C** is wrong: it debugs server JS, not client minification.
 - **D** is wrong: it does not alter route auth.
 </details>
@@ -114,16 +114,16 @@
 
 **Q7.** Which grep best triages serialization and command sinks across a mixed codebase in one pass?
 
-- A. `grep -rniE "unserialize|readObject|pickle.loads|BinaryFormatter|child_process|exec\("`
-- B. `grep -rni "password"`
+- A. `grep -rni "password"`
+- B. `grep -rniE "unserialize|readObject|pickle.loads|BinaryFormatter|child_process|exec\("`
 - C. `grep -rni "TODO"`
 - D. `grep -rni "import"`
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A single alternation across the known dangerous functions surfaces deserialisation and exec sinks in every language at once.
+**B.** A single alternation across the known dangerous functions surfaces deserialisation and exec sinks in every language at once.
 
-- **B** finds credential handling (useful separately) but not sinks.
+- **A** finds credential handling (useful separately) but not sinks.
 - **C** finds developer notes.
 - **D** lists imports — far too broad.
 </details>

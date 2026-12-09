@@ -18,7 +18,7 @@
 ### 1.2 [Services & EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/service/)
 * **Canonical Scope:** Service abstraction, proxying, and service discovery.
 * **Service Types:**
-  * `ClusterIP`: Internal virtual IP (default); load-balanced across endpoints via iptables or IPVS / eBPF (kube-proxy).
+  * `ClusterIP`: Internal virtual IP (default); load-balanced across endpoints by kube-proxy (`iptables` default, `nftables` recommended on modern kernels; `ipvs` deprecated since v1.35) or by an eBPF dataplane (Cilium kube-proxy replacement).
   * `NodePort`: Exposes service on every node's IP at a static port (default range: 30000–32767).
   * `LoadBalancer`: Provisions cloud load balancer pointing to NodePorts.
   * `Headless (None)`: Does not allocate a ClusterIP; DNS returns direct Pod A/AAAA records.

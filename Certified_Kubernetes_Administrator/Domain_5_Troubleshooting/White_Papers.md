@@ -30,11 +30,11 @@
   * **Examine Events:** `kubectl describe pod <pod-name>` (Check `LastState`, `ExitCode`, and event history).
   * **Ephemeral Debug Container:**
     ```bash
-    kubectl debug -it <pod-name> --image=busybox:1.28 --target=<container-name>
+    kubectl debug -it payment-api --image=busybox:1.36 --target=app
     ```
   * **Copy and Modify Pod:**
     ```bash
-    kubectl debug <pod-name> -it --copy-to=my-debugger --container=app -- sh
+    kubectl debug payment-api -it --copy-to=my-debugger --container=app -- sh
     ```
 
 ---
@@ -45,9 +45,10 @@
    * A typo in `/etc/kubernetes/manifests/kube-apiserver.yaml` causes the kubelet to fail to start the container.
    * *Symptom:* `The connection to the server <ip>:6443 was refused - did you specify the right host or port?`
    * *Resolution:* Inspect `/var/log/pods/` or run `crictl logs` on the stopped container to pinpoint the invalid flag.
-2. **Kubelet Wrong Cgroup Driver:**
-   * Container runtime is configured with `systemd` cgroup driver, but kubelet is configured with `cgroupfs`.
-   * *Resolution:* Update `/var/lib/kubelet/config.yaml` to set `cgroupDriver: systemd`, reload daemon, and restart kubelet.
+2. **Kubelet Cgroup Failures:**
+   * With containerd 2.x the kubelet reads the cgroup driver from the runtime over the CRI `RuntimeConfig` call, so the old "kubelet `cgroupfs` vs containerd `systemd`" mismatch can no longer happen on a v1.37 node. The `cgroupDriver` field in `/var/lib/kubelet/config.yaml` only matters as a fallback for runtimes that lack that RPC.
+   * What still breaks nodes: containerd left with `SystemdCgroup = false` on a systemd host (pods start, but systemd and the kubelet fight over the cgroup tree under memory pressure), and cgroup v1 hosts, where the kubelet refuses to start by default since v1.35 (`journalctl -u kubelet` shows the cgroup v1 error).
+   * *Resolution:* Set `SystemdCgroup = true` under `[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc.options]` in `/etc/containerd/config.toml`, then `systemctl restart containerd kubelet`. Check `stat -fc %T /sys/fs/cgroup` — it must print `cgroup2fs`.
 3. **Application `CrashLoopBackOff` vs `OOMKilled`:**
    * Check `kubectl describe pod`:
      * If `Exit Code: 137` and `Reason: OOMKilled` -> Increase memory limit in pod spec.

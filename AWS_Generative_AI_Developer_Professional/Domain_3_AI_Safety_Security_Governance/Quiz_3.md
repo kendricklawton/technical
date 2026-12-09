@@ -35,7 +35,7 @@ Which logging configuration satisfies both requirements?
 ---
 
 ### Question 2
-An enterprise RAG platform uses `amazon.titan-embed-text-v2:0` to generate vector embeddings for 15 million document chunks per day and uses `anthropic.claude-3-5-sonnet-20241022-v2:0` to answer customer chat queries. The security team enables **Amazon Bedrock Model Invocation Logging** (`PutModelInvocationLoggingConfiguration`) to an S3 bucket and CloudWatch Logs so they can inspect customer chat prompts, multimodal image uploads, and Claude responses for prompt injection forensics. One week later, the FinOps team alerts the architect that CloudWatch Logs ingestion and S3 storage costs have spiked by \$18,000/month because 15 million 1,024-dimensional float arrays from the Titan Embedding model are being logged every day.
+An enterprise RAG platform uses `amazon.titan-embed-text-v2:0` to generate vector embeddings for 15 million document chunks per day and uses `anthropic.claude-sonnet-4-6` to answer customer chat queries. The security team enables **Amazon Bedrock Model Invocation Logging** (`PutModelInvocationLoggingConfiguration`) to an S3 bucket and CloudWatch Logs so they can inspect customer chat prompts, multimodal image uploads, and Claude responses for prompt injection forensics. One week later, the FinOps team alerts the architect that CloudWatch Logs ingestion and S3 storage costs have spiked by \$18,000/month because 15 million 1,024-dimensional float arrays from the Titan Embedding model are being logged every day.
 
 How can the architect immediately eliminate the embedding log storage bloat while retaining full text and image forensic logging for all generative chat invocations?
 
@@ -270,14 +270,14 @@ How should the Security Architect configure the S3 destination bucket used by `P
 ---
 
 ### Question 10
-A multi-division retail conglomerate runs 12 different generative AI applications (customer chat, catalog translation, warehouse routing, supply chain forecasting) inside a single shared AWS production account, all invoking `anthropic.claude-3-5-sonnet-20241022-v2:0` on Amazon Bedrock. At the end of the month, the CFO asks the platform engineering team to implement **granular department-level FinOps cost allocation and token chargeback** so AWS Cost Explorer and AWS Cost and Usage Reports (CUR) show the exact Amazon Bedrock on-demand token spend incurred by each of the 12 applications.
+A multi-division retail conglomerate runs 12 different generative AI applications (customer chat, catalog translation, warehouse routing, supply chain forecasting) inside a single shared AWS production account, all invoking `anthropic.claude-sonnet-4-6` on Amazon Bedrock. At the end of the month, the CFO asks the platform engineering team to implement **granular department-level FinOps cost allocation and token chargeback** so AWS Cost Explorer and AWS Cost and Usage Reports (CUR) show the exact Amazon Bedrock on-demand token spend incurred by each of the 12 applications.
 
 What is the most accurate, AWS-native mechanism to attribute on-demand Bedrock model invocation costs to each individual application within the same AWS account?
 
 - **A.** Pass a custom HTTP header `X-AWS-Cost-Center: 402` in the `Converse` API call, which AWS Cost Explorer automatically parses into billing line items.
 - **B.** Create 12 **Application Inference Profiles** (`CreateInferenceProfile`) in Amazon Bedrock—one per application—assign distinct **Cost Allocation Tags** (e.g., `AppId = warehouse-routing`, `CostCenter = 402`) to each Application Inference Profile, activate those tags in AWS Billing & Cost Management, and configure each application to pass its dedicated Application Inference Profile ARN as the `modelId` in `Converse` / `InvokeModel`.
 - **C.** Create 12 separate Amazon Bedrock Guardrails with identical rules and rely on Guardrail billing to split the foundation model token charges.
-- **D.** Tag the foundation model ARN `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0` with all 12 Cost Center tags simultaneously.
+- **D.** Tag the foundation model ARN `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6` with all 12 Cost Center tags simultaneously.
 
 <details>
 <summary><strong>Reveal Answer & Detailed Architectural Analysis</strong></summary>

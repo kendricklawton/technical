@@ -35,7 +35,7 @@ flowchart TB
 
     subgraph WorkerNode["Worker Node(s)"]
         KUBELET["kubelet\n(Node Agent, Pod SyncLoop, :10250)"]
-        KPROXY["kube-proxy\n(iptables / IPVS / nftables Service Routing)"]
+        KPROXY["kube-proxy\n(iptables / nftables Service Routing)"]
         CRI["Container Runtime (containerd)\n(unix:///run/containerd/containerd.sock)"]
         CNI["CNI Plugin (Calico / Cilium)\n(/etc/cni/net.d & /opt/cni/bin)"]
         PODS["Pods & Containers"]
@@ -126,7 +126,7 @@ sequenceDiagram
 - **Default Port:** `10250/TCP` (HTTPS Kubelet API — used by `kube-apiserver` for `kubectl logs`, `kubectl exec`, `kubectl port-forward`, and `metrics-server`).
 
 #### `kube-proxy`
-- **Role:** Runs as a **DaemonSet** in `kube-system` on every node. Watches `Service` and `EndpointSlice` objects and programs Linux kernel packet forwarding rules (`iptables`, `ipvs`, or `nftables`) so traffic sent to a `ClusterIP` or `NodePort` is load-balanced to healthy backing Pod IPs.
+- **Role:** Runs as a **DaemonSet** in `kube-system` on every node. Watches `Service` and `EndpointSlice` objects and programs Linux kernel packet forwarding rules (`iptables` by default, `nftables` as the recommended modern backend; `ipvs` is deprecated since v1.35) so traffic sent to a `ClusterIP` or `NodePort` is load-balanced to healthy backing Pod IPs.
 
 #### Container Runtime & CRI (`containerd`)
 - Kubernetes removed `dockershim` in v1.24. Runtimes must implement the **Container Runtime Interface (CRI)** (`containerd` or `CRI-O`).
@@ -358,7 +358,7 @@ sudo kubeadm init \
   --control-plane-endpoint="${CP_VPC_IP}:6443" \
   --pod-network-cidr=192.168.0.0/16 \
   --service-cidr=10.96.0.0/12 \
-  --kubernetes-version=v1.31.2
+  --kubernetes-version=v1.37.2
 
 # Configure kubectl for the regular user:
 mkdir -p $HOME/.kube
@@ -366,21 +366,24 @@ sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
 sudo chown $(id -u):$(id -g) $HOME/.kube/config
 ```
 - **Alternative Declarative Config (`kubeadm init --config kubeadm-config.yaml`):**
-  You can generate a default config template with `kubeadm config print init-defaults > kubeadm-config.yaml`.
+  You can generate a default config template with `kubeadm config print init-defaults > kubeadm-config.yaml`. On v1.37 the generated documents use `apiVersion: kubeadm.k8s.io/v1beta4` (`InitConfiguration`, `ClusterConfiguration`, `JoinConfiguration`); v1beta3 is deprecated — convert old files with `kubeadm config migrate --old-config old.yaml --new-config new.yaml`. In v1beta4, `extraArgs` for control plane components is a list of `name`/`value` pairs instead of a map.
 
 ### 3.3 Joining Worker Droplets & Additional Control Plane Droplets
 If the bootstrap token expired (tokens expire after 24 hours by default):
 ```bash
 # On Control Plane (cka-cp1): generate a new bootstrap token and print the full join command
-kubeadm token create --print-join-command
+# (format: kubeadm join 10.116.0.10:6443 --token <6>.<16 chars> --discovery-token-ca-cert-hash sha256:<64 hex>)
+JOIN_CMD=$(kubeadm token create --print-join-command)
+echo "$JOIN_CMD"
 
-# Output to run on Worker Droplets (cka-worker1, cka-worker2):
-sudo kubeadm join 10.116.0.10:6443 --token abcdef.0123456789abcdef \
-  --discovery-token-ca-cert-hash sha256:8f9d...
+# Run it on each worker Droplet (cka-worker1, cka-worker2):
+for NODE in cka-worker1 cka-worker2; do ssh "root@${NODE}" "${JOIN_CMD}"; done
 
-# For joining an additional Control Plane Droplet in an HA cluster:
-sudo kubeadm init phase upload-certs --upload-certs
-kubeadm token create --print-join-command --certificate-key <64-char-hex-key>
+# For joining an additional Control Plane Droplet in an HA cluster: re-upload the control-plane
+# certificates (encrypted, deleted after 2 hours) and print a join command that carries the key.
+CERT_KEY=$(sudo kubeadm init phase upload-certs --upload-certs | tail -1)
+kubeadm token create --print-join-command --certificate-key "$CERT_KEY"
+# -> prints "kubeadm join ... --control-plane --certificate-key <key>" to run on the new control-plane node
 ```
 
 ---
@@ -432,15 +435,17 @@ flowchart TB
 ## 5. Zero-Downtime Cluster Upgrades with `kubeadm`
 
 ### Rules of Kubernetes Version Skew Policy
-- **No Skipping Minor Versions:** You MUST upgrade one minor version at a time (e.g., `1.30` $\to$ `1.31` $\to$ `1.32`). Skipping from `1.30` directly to `1.32` is unsupported.
+- **No Skipping Minor Versions:** You MUST upgrade one minor version at a time (e.g., `1.35` $\to$ `1.36` $\to$ `1.37`). Skipping from `1.35` directly to `1.37` is unsupported.
 - **`kube-apiserver`** must never be older than `kube-controller-manager`, `kube-scheduler`, or `kubelet`.
-- **`kubelet`** may be up to **3 minor versions older** than `kube-apiserver` (e.g., `kube-apiserver` at `1.31` supports `kubelet` at `1.31`, `1.30`, `1.29`, or `1.28`), but must **never** be newer than `kube-apiserver`.
+- **`kubelet`** may be up to **3 minor versions older** than `kube-apiserver` (e.g., `kube-apiserver` at `1.37` supports `kubelet` at `1.37`, `1.36`, `1.35`, or `1.34`), but must **never** be newer than `kube-apiserver`.
 
 ### Complete Step-by-Step Upgrade Procedure
 1. **Check Cluster & OS Repo Versions:**
    ```bash
    kubectl get nodes
-   # Note the Kubernetes minor version (e.g., v1.31) to check the matching apt repo in /etc/apt/sources.list.d/kubernetes.list
+   # Note the current minor (e.g., v1.36). pkgs.k8s.io publishes one repository per minor version, so for a
+   # minor upgrade you must first switch the channel in /etc/apt/sources.list.d/kubernetes.list (on every node):
+   sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
    sudo apt-get update
    sudo apt-cache madison kubeadm
    ```
@@ -451,17 +456,17 @@ flowchart TB
 
    # Upgrade kubeadm binary
    sudo apt-mark unhold kubeadm
-   sudo apt-get install -y kubeadm=1.31.2-1.1
+   sudo apt-get install -y kubeadm=1.37.2-1.1
    sudo apt-mark hold kubeadm
 
    # Plan and apply upgrade
    sudo kubeadm upgrade plan
-   sudo kubeadm upgrade apply v1.31.2
+   sudo kubeadm upgrade apply v1.37.2
    # Note: If the exam prompt says "Do NOT upgrade etcd", pass `--etcd-upgrade=false`!
 
    # Upgrade kubelet and kubectl
    sudo apt-mark unhold kubelet kubectl
-   sudo apt-get install -y kubelet=1.31.2-1.1 kubectl=1.31.2-1.1
+   sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
    sudo apt-mark hold kubelet kubectl
 
    sudo systemctl daemon-reload
@@ -475,16 +480,17 @@ flowchart TB
 
    # On worker-01:
    ssh worker-01
+   sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
    sudo apt-get update
    sudo apt-mark unhold kubeadm
-   sudo apt-get install -y kubeadm=1.31.2-1.1
+   sudo apt-get install -y kubeadm=1.37.2-1.1
    sudo apt-mark hold kubeadm
 
    # Upgrade local kubelet config (DO NOT run `upgrade apply` on worker nodes!)
    sudo kubeadm upgrade node
 
    sudo apt-mark unhold kubelet kubectl
-   sudo apt-get install -y kubelet=1.31.2-1.1 kubectl=1.31.2-1.1
+   sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
    sudo apt-mark hold kubelet kubectl
 
    sudo systemctl daemon-reload
@@ -505,7 +511,8 @@ Always check `/etc/kubernetes/manifests/etcd.yaml` (or `ps -ef | grep etcd` if r
 
 ### 6.2 Taking a Snapshot Backup
 ```bash
-ETCDCTL_API=3 sudo etcdctl snapshot save /srv/data/etcd-snapshot.db \
+# Online backup of the live member: etcdctl + TLS flags (API v3 is the default since etcd 3.4)
+sudo etcdctl snapshot save /srv/data/etcd-snapshot.db \
   --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
@@ -517,8 +524,10 @@ ETCDCTL_API=3 sudo etcdctl snapshot save /srv/data/etcd-snapshot.db \
 > Never restore directly over an active `/var/lib/etcd` directory while `etcd` is running! Always restore into a **new, empty directory** (e.g., `/var/lib/etcd-restored`) and update `/etc/kubernetes/manifests/etcd.yaml` `volumes.hostPath.path` to point to the new directory.
 
 ```bash
-# 1. Restore snapshot into a clean target directory
-ETCDCTL_API=3 sudo etcdctl snapshot restore /srv/data/etcd-snapshot.db \
+# 1. Restore snapshot into a clean target directory. Restore is an offline file operation done with etcdutl:
+#    etcd 3.6 (bundled with Kubernetes v1.37) removed `etcdctl snapshot restore` and `etcdctl snapshot status`.
+sudo etcdutl snapshot status /srv/data/etcd-snapshot.db --write-out=table
+sudo etcdutl snapshot restore /srv/data/etcd-snapshot.db \
   --data-dir=/var/lib/etcd-restored
 
 # (If etcd runs as a non-root user in your cluster, preserve ownership):
@@ -625,20 +634,21 @@ mychart/
 ### 8.2 High-Frequency Helm Exam Workflows
 ```bash
 # 1. Add a repo and update index
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add podinfo https://stefanprodan.github.io/podinfo
 helm repo update
 
 # 2. Search for specific chart versions
-helm search repo bitnami/apache --versions
+helm search repo podinfo/podinfo --versions
 
 # 3. Inspect default configurable values of a chart
-helm show values bitnami/apache > apache-values.yaml
+helm show values podinfo/podinfo > podinfo-values.yaml
 
-# 4. Install a specific chart version with custom overrides
-helm install web-portal bitnami/apache \
+# 4. Install a specific (here: the second-newest) chart version with custom overrides
+PREV_VER=$(helm search repo podinfo/podinfo --versions -o json | jq -r '.[1].version')
+helm install web-portal podinfo/podinfo \
   --namespace portal \
   --create-namespace \
-  --version 11.2.1 \
+  --version "$PREV_VER" \
   --set replicaCount=2 \
   --set service.type=ClusterIP
 
@@ -646,7 +656,7 @@ helm install web-portal bitnami/apache \
 helm list -A -a
 
 # 6. Upgrade an existing release while reusing existing values + overriding one field
-helm upgrade web-portal bitnami/apache -n portal --reuse-values --set image.debug=true
+helm upgrade web-portal podinfo/podinfo -n portal --version "$PREV_VER" --reuse-values --set ui.message="maintenance window"
 
 # 7. Check release revision history and rollback
 helm history web-portal -n portal
@@ -773,6 +783,6 @@ patches:
 - [ ] Can you create a `ServiceAccount`, `Role`/`ClusterRole`, and `RoleBinding`/`ClusterRoleBinding` imperatively in under 60 seconds and verify with `kubectl auth can-i`?
 - [ ] Do you know how to scope a `ClusterRole` to a single namespace using a `RoleBinding`?
 - [ ] Can you perform a full minor version upgrade on both a Control Plane node (`kubeadm upgrade apply`) and a Worker node (`kubeadm upgrade node`) including `kubectl drain`, `apt-mark unhold/hold`, and `kubectl uncordon`?
-- [ ] Can you take an `etcd` snapshot (`etcdctl snapshot save`) and restore it to a new `--data-dir` while updating `/etc/kubernetes/manifests/etcd.yaml`?
+- [ ] Can you take an `etcd` snapshot (`etcdctl snapshot save`) and restore it with `etcdutl snapshot restore` to a new `--data-dir` while updating `/etc/kubernetes/manifests/etcd.yaml`?
 - [ ] Can you inspect, install, upgrade, rollback, and troubleshoot `pending-install` releases with `helm`?
 - [ ] Can you write a `kustomization.yaml` overlay with `images`, `namePrefix`, Strategic Merge Patches, and JSON 6902 Patches, and apply it with `kubectl apply -k`?

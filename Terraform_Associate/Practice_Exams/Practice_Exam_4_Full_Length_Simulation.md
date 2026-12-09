@@ -1,653 +1,842 @@
 # Terraform Associate (004) — Practice Exam 4: Full-Length Final Simulation
 
-> **Official Exam Profile:** HashiCorp Certified: Terraform Associate (004)  
-> **Tested Version:** Terraform 1.12+  
-> **Simulation Specifications:** **57 Questions** | **60-Minute Timed Format** | **Passing Score: 70% (40 / 57 correct)**  
-> **Coverage Matrix:** 100% 1:1 Domain Distribution across Objectives 1 through 8.
+**Difficulty:** Advanced practice for the 004 objectives. Use the scenario’s constraints to distinguish plausible answers.
+**Format:** 57 questions · multiple choice, multiple answer ("Select TWO") and true/false
+**Time Allowed:** 60 minutes, the same as the real exam. HashiCorp doesn't publish the real exam's question count.
+**Passing Target:** 46 / 57 (at least 80%). HashiCorp doesn't publish the real exam's passing score, so aim high.
+**Objectives:** every 004 objective, 1a–8d (Terraform 1.12)
+**Answer key:** [Practice_Exam_4_Answer_Key.md](./Practice_Exam_4_Answer_Key.md). Don't open it until you have answered every question.
+
+**Rules for a realistic attempt:**
+1. Set a 60-minute timer and finish in one sitting.
+2. Don't use documentation, a terminal or notes.
+3. Answer every question; the real exam doesn't penalize wrong answers.
+4. Mark the questions you guessed, and review their explanations even if you got them right.
 
 ---
 
-### Question 1 (Objective 1a)
-Which characteristic is a hallmark of the **declarative** infrastructure-as-code model used by Terraform, as opposed to an imperative model?
-- A. The engineer writes sequential step-by-step API commands in the exact order they must execute.
-- B. The configuration requires manual confirmation before every single resource API call.
-- C. The engineer specifies the desired end-state configuration, and the engine calculates the required CRUD operations and dependency order.
-- D. Resources must be destroyed before any configuration changes can be applied.
+## Question 1 (Objective 1a)
+
+A Bash script runs `aws ec2 run-instances --count 2` on every pipeline execution, and the account has accumulated 14 stray instances. The replacement Terraform configuration declares `aws_instance.worker` with `count = 2`.
+
+**Why doesn't running the Terraform pipeline repeatedly accumulate instances?**
+
+- A. Terraform tags every instance it creates, and deletes untagged instances in the account on each run
+- B. Terraform compares the declared end state with the instances recorded in state, and plans only the difference
+- C. Terraform caches the API responses from the first run, and replays them on later runs
+- D. The provider rejects any API call that would create a second instance with the same configuration
 
 ---
 
-### Question 2 (Objective 1b)
-An operations team notices that over several months, individual virtual machines in their cloud environment have accumulated differing patch levels, manual configuration tweaks, and unrecorded open ports. What term describes these unique, non-reproducible servers?
-- A. Snowflake servers
-- B. Immutable pods
-- C. Ephemeral containers
-- D. Stateless microservices
+## Question 2 (Objective 1b)
+
+A regional outage requires rebuilding the full production environment in `us-west-2`. The recovery deployment has separate state, region-specific inputs, and access to the same reviewed configuration.
+
+**Which advantage of infrastructure as code makes this rebuild fast and reliable?**
+
+- A. Terraform replicates the data in the original region's databases to the new region automatically
+- B. The state file holds snapshots of every resource, which Terraform restores into the new region
+- C. The same reviewed configuration can be applied again with a different region value, producing a consistent environment
+- D. `terraform import` copies the existing resources from the failed region into the new one
 
 ---
 
-### Question 3 (Objective 1c)
-An organization chooses Terraform because it wants a single workflow to provision resources across AWS, Microsoft Azure, and Datadog. Which statement accurately describes Terraform's multi-cloud capability?
-- A. Terraform translates AWS CloudFormation templates into Azure Resource Manager templates on the fly.
-- B. Multi-cloud deployment requires the Terraform Enterprise on-premises appliance and cannot be used with Terraform Community Edition.
-- C. Terraform allows writing a single generic resource block (e.g., `resource "server"`) that deploys identically to both AWS and Azure without changing attributes.
-- D. Terraform provides a unified HCL language and core workflow (`init` $\rightarrow$ `plan` $\rightarrow$ `apply`), but provider-specific resource types and schemas must be written for each individual cloud vendor.
+## Question 3 (Objective 1b)
+
+A platform team wants 40 application teams to create S3 buckets with the same predefined encryption, versioning and public-access settings, without every team learning each of those settings.
+
+**Which infrastructure-as-code practice achieves this?**
+
+- A. Publish a versioned module with secure defaults, which teams call with a few inputs
+- B. Give each team a copy of a working configuration to adapt as they need
+- C. Document the required settings on a wiki page that every team must follow
+- D. Let teams create buckets in the console, and import them into Terraform afterwards
 
 ---
 
-### Question 4 (Objective 1b)
-Why is idempotence a critical property of Terraform?
-- A. It guarantees that state files are encrypted with AES-256 by default.
-- B. It prevents Terraform from calling cloud provider APIs concurrently.
-- C. It allows multiple root modules to share a single `.terraform.lock.hcl` file.
-- D. It ensures that running `terraform apply` on an unchanged codebase produces zero side effects and keeps infrastructure in the desired state.
+## Question 4 (Objective 1c)
+
+A company's SaaS billing platform exposes an API. No installed provider implements its subscription resource. The team wants subscriptions to participate in the same plan and drift checks as its cloud resources. What would let Terraform manage their lifecycle?
+
+- A. Publish a module that declares the subscription using the existing cloud provider
+- B. Configure an alias of the cloud provider with the billing API endpoint
+- C. Describe the subscription fields as an object type in a shared module
+- D. Implement a provider resource that reads and changes subscriptions through the API
 
 ---
 
-### Question 5 (Objective 1c)
-Which operational task is best categorized as a **Day 1** infrastructure provisioning responsibility suited for Terraform, rather than a **Day 2** OS configuration management task suited for Ansible or Chef?
-- A. Applying Linux kernel security patches to active database instances.
-- B. Updating `sshd_config` parameters inside a fleet of running Linux virtual machines.
-- C. Managing cron jobs and scheduled tasks inside a guest operating system.
-- D. Provisioning a VPC, internet gateway, public subnets, and an Application Load Balancer.
+## Question 5 (Objective 2a)
+
+The configuration constrains `hashicorp/aws` with `version = "~> 5.0"`, and the committed `.terraform.lock.hcl` records 5.31.0. Release 5.40.0 has since been published. A teammate clones the repository and runs `terraform init`.
+
+**Which version does the teammate get?**
+
+- A. 5.40.0, because it is the newest release that satisfies `~> 5.0`
+- B. 5.31.0, because Terraform reuses the version recorded in the lock file
+- C. 5.0.0, because `~>` selects the lowest release that satisfies the constraint
+- D. None; `init` stops and asks the teammate to choose between 5.31.0 and 5.40.0
 
 ---
 
-### Question 6 (Objective 2a)
-In a Terraform configuration, where should an engineer declare the third-party partner provider `datadog/datadog` and specify that version `3.40.0` or any compatible minor update within the `3.x` release must be used?
-- A. In the `terraform.tfvars` file under `datadog_version = "3.40.0"`
-- B. Inside the root module `provider "datadog"` block using `version = ">= 3.40.0"`
-- C. In the `~/.terraformrc` global CLI config file under `provider_installation`
-- D. Inside a `terraform { required_providers { ... } }` block using `version = "~> 3.40"`
+## Question 6 (Objective 2a)
 
----
+An old configuration contains:
 
-### Question 7 (Objective 2b)
-How does Terraform Core communicate with Provider Plugins (such as `terraform-provider-aws`) on the host machine?
-- A. Through database triggers written to `terraform.tfstate`.
-- B. By directly compiling provider Go source code into the `terraform` CLI binary at runtime.
-- C. Over local Inter-Process Communication (IPC) using gRPC.
-- D. By sending unencrypted HTTP requests over public port 80.
-
----
-
-### Question 8 (Objective 2a)
-An engineer is preparing a Terraform project on macOS (Apple Silicon) that will be executed in a Linux CI/CD runner container (`linux_amd64`). Which command pre-populates cryptographic checksums for both platforms in `.terraform.lock.hcl` without running `terraform init` on Linux?
-- A. `terraform init -platform=all`
-- B. `terraform state lock --all-platforms`
-- C. `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64`
-- D. `terraform validate -platform=linux_amd64`
-
----
-
-### Question 9 (Objective 2a)
-Which file should **always** be committed to version control (Git) to guarantee deterministic provider selection across all team members and CI/CD pipelines?
-- A. `.terraform/`
-- B. `terraform.tfstate`
-- C. `.terraform.lock.hcl`
-- D. `*.tfplan`
-
----
-
-### Question 10 (Objective 2c)
-You need to deploy an AWS KMS multi-region replica key to `eu-central-1` while the primary key resides in `us-east-1`. How do you configure the replica key resource to target the secondary region?
-- A. Define a second `provider "aws"` block with `alias = "frankfurt"`, and configure `provider = aws.frankfurt` inside the replica key resource.
-- B. Duplicate the entire working directory into a new folder.
-- C. Set `region = "eu-central-1"` directly inside the `aws_kms_replica_key` resource block.
-- D. Run `terraform apply -var="region=eu-central-1"`.
-
----
-
-### Question 11 (Objective 2d)
-Which of the following is NOT a purpose of the Terraform state file (`terraform.tfstate`)?
-- A. Caching resource metadata and attributes to optimize diff calculations during `terraform plan`.
-- B. Serving as a version-controlled repository for application source code and Docker container images.
-- C. Tracking resource dependencies to determine the safe destruction sequence when blocks are removed.
-- D. Mapping declared HCL resource identifiers to real-world cloud API resource IDs.
-
----
-
-### Question 12 (Objective 2b)
-When `terraform init` runs, where does Terraform look for providers by default if no registry hostname is provided in the source address (e.g., `source = "hashicorp/google"`)?
-- A. `github.com`
-- B. `registry.terraform.io`
-- C. `docker.io`
-- D. `app.terraform.io`
-
----
-
-### Question 13 (Objective 3a)
-What is the standard three-step core workflow recommended by HashiCorp for authoring and applying infrastructure changes?
-- A. Write $\rightarrow$ Plan $\rightarrow$ Apply
-- B. Check $\rightarrow$ Lock $\rightarrow$ Release
-- C. Init $\rightarrow$ Validate $\rightarrow$ Destroy
-- D. Clone $\rightarrow$ Build $\rightarrow$ Deploy
-
----
-
-### Question 14 (Objective 3b)
-Under which circumstance is running `terraform init` strictly REQUIRED before you can proceed? *(Select TWO)*
-- [ ] A. Every time you change the value of an existing variable inside `terraform.tfvars`.
-- [ ] B. When you add a new child `module` block referencing a module in the Terraform Registry.
-- [ ] C. When you introduce a new provider requirement in `required_providers`.
-- [ ] D. Every time you run `terraform fmt` to format code.
-- [ ] E. When switching between branches where no provider or module configurations changed.
-
----
-
-### Question 15 (Objective 3c)
-An engineer executes `terraform validate` and receives a success message (`Success! The configuration is valid.`). Does this guarantee that `terraform apply` will succeed without errors?
-- A. Yes, because `terraform validate` deploys temporary dry-run canary resources to the cloud.
-- B. No, because `terraform validate` only checks whether files end in `.tf`.
-- C. No, because `terraform validate` only verifies HCL syntax, block structures, and internal attribute consistency locally without authenticating against cloud provider APIs.
-- D. Yes, because `terraform validate` verifies cloud credentials, IAM role permissions, and service quota limits.
-
----
-
-### Question 16 (Objective 3d)
-What is the operational consequence of passing the `-out=tfplan` flag to `terraform plan`?
-- A. It automatically applies the plan in the cloud without waiting for approval.
-- B. It serializes the exact execution plan to a binary file, ensuring that a subsequent `terraform apply tfplan` applies only the exact planned changes without prompting for interactive confirmation.
-- C. It exports the state file in unencrypted plain text.
-- D. It generates a DOT graph file for Graphviz visualization.
-
----
-
-### Question 17 (Objective 3e)
-During a `terraform apply` run on a configuration creating 4 resources, the 3rd resource fails due to an unexpected cloud API quota limitation. What is Terraform's behavior regarding the first 2 successfully created resources?
-- A. Terraform records the first 2 successfully provisioned resources in `terraform.tfstate` and halts execution, leaving them running in the cloud.
-- B. Terraform retries the 3rd resource infinitely until the quota is increased.
-- C. Terraform performs an automatic rollback, destroying the first 2 resources to restore the previous state.
-- D. Terraform deletes the `.tfstate` file to prevent inconsistent tracking.
-
----
-
-### Question 18 (Objective 3f)
-How does `terraform destroy` determine the order in which to delete existing infrastructure resources?
-- A. It deletes resources in alphabetical order by resource name.
-- B. It deletes resources in parallel without respect to dependencies.
-- C. It inspects the dependency graph in the state file and destroys resources in **reverse dependency order**.
-- D. It destroys resources in random order.
-
----
-
-### Question 19 (Objective 3g)
-You want to verify in a continuous integration (CI) pipeline that all `.tf` files in a repository adhere to canonical Terraform formatting, without actually modifying any files on disk. Which command should you run?
-- A. `terraform validate -format`
-- B. `terraform plan -fmt`
-- C. `terraform fmt -check -recursive`
-- D. `terraform fmt`
-
----
-
-### Question 20 (Objective 3a)
-Which command opens an interactive Read-Eval-Print Loop (REPL) shell where you can experiment with HCL expressions, evaluate built-in functions, and inspect values against the current state file?
-- A. `terraform debug`
-- B. `terraform test`
-- C. `terraform shell`
-- D. `terraform console`
-
----
-
-### Question 21 (Objective 3d)
-Which command outputs the visual representation of the dependency graph in DOT format?
-- A. `terraform state graph`
-- B. `terraform visual`
-- C. `terraform dag`
-- D. `terraform graph`
-
----
-
-### Question 22 (Objective 4a)
-What is the primary difference between a `resource` block and a `data` block?
-- A. A `resource` block provisions, manages, and destroys cloud infrastructure objects, whereas a `data` block queries and reads existing external infrastructure attributes in read-only mode.
-- B. A `resource` block can only be defined in the root module, while `data` blocks can only exist in child modules.
-- C. A `data` block creates infrastructure that is automatically deleted when the terminal session closes.
-- D. A `resource` block does not persist in the state file.
-
----
-
-### Question 23 (Objective 4b)
-Examine the following HCL snippet:
 ```hcl
-resource "aws_vpc" "main" {
-  cidr_block = "10.0.0.0/16"
+provider "aws" {
+  version = "~> 4.0"
+  region  = "us-east-1"
+}
+```
+
+`terraform init` warns: `Version constraints inside provider configuration blocks are deprecated`.
+
+**Where does the constraint belong?**
+
+- A. In the provider's `required_providers` entry inside the `terraform` block, next to its `source`
+- B. In `.terraform.lock.hcl`, edited by hand to list the allowed versions
+- C. In the `terraform` block as its `required_version` argument
+- D. In the calling module block as `version = "~> 4.0"`
+
+---
+
+## Question 7 (Objective 2b)
+
+A module contains `resource "cloudflare_record" "www"` but no `required_providers` block. `terraform init` fails with `provider registry registry.terraform.io does not have a provider named registry.terraform.io/hashicorp/cloudflare`.
+
+**Why?**
+
+- A. The Cloudflare provider is available only from a private registry
+- B. The child must repeat its caller’s configured provider credentials before discovery
+- C. Without a `required_providers` entry, Terraform assumes the provider's source is `hashicorp/cloudflare`
+- D. `terraform init` installs only HashiCorp-maintained providers unless `-upgrade` is passed
+
+---
+
+## Question 8 (Objective 2b)
+
+`terraform init` fails with `no available releases match the given constraints`, and the configuration calls six modules.
+
+**Which command shows the provider requirements of the root module and of every child module, with their version constraints?**
+
+- A. `terraform version`
+- B. `terraform providers lock`
+- C. `terraform state list`
+- D. `terraform providers`
+
+---
+
+## Question 9 (Objective 2c)
+
+A child module creates an S3 bucket in the primary region and its replica in a second region. It must receive both AWS provider configurations from its caller.
+
+**What must the child module declare?**
+
+- A. Two `provider "aws"` blocks of its own, the second with `alias = "replica"`
+- B. `configuration_aliases = [aws.replica]` in its `required_providers` entry for `aws`
+- C. A string input named `replica`, which the caller sets to the alias name `"usw2"`
+- D. Nothing, because a child module automatically receives every aliased configuration of its caller
+
+---
+
+## Question 10 (Objective 2c)
+
+The root configures two AWS provider instances, a default and an alias called `west`. A child module uses its default AWS configuration for all its resources.
+
+**Which TWO make resources use the `aws.west` configuration? (Select TWO)**
+
+- A. `provider = aws` on a resource in the root module
+- B. `provider = aws.west` on a resource in the root module
+- C. `providers = { aws = aws }` on the child module call
+- D. Omit the provider mapping on the child module call
+- E. `providers = { aws = aws.west }` on the child module call
+
+---
+
+## Question 11 (Objective 2d)
+
+An engineer tries to restore an old copy of the state with `terraform state push old.tfstate`. Terraform refuses: `cannot import state with serial 1 over newer state with serial 3`.
+
+**What does this check protect against?**
+
+- A. Overwriting newer state with an older snapshot, which would make Terraform forget recent changes
+- B. Pushing a state file whose resources don't appear in the current configuration
+- C. Pushing a state file that was written by a newer version of Terraform
+- D. Pushing a state file while another process holds the state lock
+
+---
+
+## Question 12 (Objective 3a)
+
+A team keeps its configuration in Git and requires reviewers to see the proposed infrastructure changes before merging the code.
+
+**Which sequence follows the core Terraform workflow for this team?**
+
+- A. Apply from a laptop, then commit the configuration so that Git matches the infrastructure
+- B. Merge first, then run `terraform plan` on `main` to see what the merged change did
+- C. Run `terraform apply -auto-approve` in CI on every branch push, and review the results afterwards
+- D. Write the change on a branch, show the `terraform plan` output in the pull request, and apply after the merge
+
+---
+
+## Question 13 (Objective 3b)
+
+**True or False:** `terraform init` is safe to run many times in the same working directory, and it does not apply changes to managed resources.
+
+- A. True
+- B. False
+
+---
+
+## Question 14 (Objective 3b)
+
+A fresh CI checkout references a new Git module and has a committed provider lock file.
+
+**Which TWO actions does `terraform init` perform? (Select TWO)**
+
+- A. Installs the required provider versions selected in the lock file
+- B. Refreshes the state against the real infrastructure
+- C. Checks that the provider credentials can reach the cloud API
+- D. Downloads the modules that are referenced from registries or Git
+- E. Creates the S3 bucket that the backend stores state in
+
+---
+
+## Question 15 (Objective 3c)
+
+A pull-request job has installed the modules and provider schemas with `terraform init -backend=false`.
+
+**Which problem does `terraform validate` report?**
+
+- A. The AMI in `ami = "ami-0abc1234"` doesn't exist in the target region
+- B. The IAM user running Terraform lacks permission to create security groups
+- C. A resource argument references `var.subnet_ids`, but no variable named `subnet_ids` is declared
+- D. The S3 bucket name in the configuration is already taken by another AWS account
+
+---
+
+## Question 16 (Objective 3d)
+
+A plan contains:
+
+```text
+  # aws_instance.web must be replaced
+-/+ resource "aws_instance" "web" {
+      ~ ami  = "ami-0aaa1111" -> "ami-0bbb2222" # forces replacement
+      ~ id   = "i-0abc1234def567890" -> (known after apply)
+      ~ tags = {
+          ~ "Release" = "41" -> "42"
+        }
+    }
+```
+
+**Why is the instance replaced instead of updated in place?**
+
+- A. Any plan that changes more than one argument of a resource replaces it
+- B. The provider's schema marks `ami` as an argument that can't be changed on an existing instance
+- C. Changing `tags` always forces replacement of EC2 instances
+- D. The `id` attribute changes, and a new ID always requires a new resource
+
+---
+
+## Question 17 (Objective 3d)
+
+**True or False:** By default, `terraform plan` reads the current settings of remote objects, but it doesn't write those refreshed values to the state file or change any infrastructure.
+
+- A. True
+- B. False
+
+---
+
+## Question 18 (Objective 3e)
+
+A local CI job has all required variable values and reads standard input from `/dev/null`. Its fresh plan contains one creation. The job runs `terraform apply -input=false` without a saved plan or `-auto-approve`. What happens to the resource?
+
+- A. Terraform creates it because all input variables already have values
+- B. Terraform leaves it uncreated because the plan lacks approval
+- C. Terraform rejects the command before planning because it requires a saved plan
+- D. Terraform waits indefinitely for approval after standard input reaches end-of-file
+
+---
+
+## Question 19 (Objective 3f)
+
+The temporary instance `aws_instance.load_test` is no longer needed. The configuration's other 40 resources must stay, and the instance must not come back on later applies.
+
+**What should the engineer do?**
+
+- A. Run `terraform destroy -target=aws_instance.load_test`, and leave the configuration unchanged
+- B. Run `terraform state rm aws_instance.load_test`, so that Terraform deletes it on the next apply
+- C. Run `terraform destroy`, then remove the block and apply again to recreate the other 40 resources
+- D. Remove the `aws_instance.load_test` block from the configuration, and run `terraform apply`
+
+---
+
+## Question 20 (Objective 3g)
+
+```hcl
+resource "aws_instance" "web" {
+ami = var.ami_id
+instance_type = "t3.micro"
+    subnet_id = var.subnet_id
+}
+```
+
+**What does `terraform fmt` do to this block?**
+
+- A. It indents every argument by two spaces, and aligns the `=` signs of the consecutive arguments
+- B. It sorts the three arguments alphabetically
+- C. It moves `ami` below `instance_type`, because required arguments come last
+- D. It rejects the file with an error, because inconsistent indentation is a syntax error
+
+---
+
+## Question 21 (Objective 4a)
+
+A module declares both a managed `aws_vpc.shared` and a data source of type `aws_vpc` named `shared`. The data source looks up a different VPC. Which expression gives a subnet the ID of the **looked-up** VPC?
+
+- A. `aws_vpc.shared.id`
+- B. `data.aws_vpc.shared.id`
+- C. `data.aws_vpc.shared.cidr_block`
+- D. `aws_vpc.shared.cidr_block`
+
+---
+
+## Question 22 (Objective 4b)
+
+```hcl
+resource "aws_instance" "web" {
+  count         = 3
+  ami           = var.ami_id
+  instance_type = "t3.micro"
 }
 
-resource "aws_subnet" "web" {
+resource "aws_eip" "web" {
+  count = 3
+}
+```
+
+Each Elastic IP must be attached to the instance with the same index.
+
+**Which value should `aws_eip.web` use for its `instance` argument?**
+
+- A. `aws_instance.web.id[count.index]`
+- B. `aws_instance.web[*].id`
+- C. `aws_instance.web[count.index].id`
+- D. `aws_instance.web.count.index.id`
+
+---
+
+## Question 23 (Objective 4b)
+
+```hcl
+resource "aws_instance" "web" {
+  ami           = var.ami_id
+  instance_type = "t3.micro"
+
+  tags = {
+    Name = "web-${aws_instance.web.id}"
+  }
+}
+```
+
+**What happens when you run `terraform plan`?**
+
+- A. The plan fails with `Self-referential block`, because a resource's arguments can't refer to the resource itself
+- B. The plan succeeds, and the tag is filled in during a second apply, once the ID is known
+- C. The plan succeeds, shows the tag as `(known after apply)`, and fills it in during the same apply
+- D. The plan fails with `Cycle`, because two different resources reference each other
+
+---
+
+## Question 24 (Objective 4c)
+
+A root output named `tier` currently reads `standard` from state. An engineer changes the output expression to the literal `premium`, then saves a normal plan without applying it. What does `terraform output -raw tier` print in the same workspace?
+
+- A. `premium`, from the latest root configuration
+- B. `premium`, from the newly saved plan
+- C. `standard`, from the current state snapshot
+- D. An error because the saved plan contains a pending output change
+
+---
+
+## Question 25 (Objective 4c)
+
+```hcl
+# modules/app/variables.tf
+variable "port" {
+  type    = number
+  default = 8080
+}
+```
+
+The caller passes `port = var.custom_port`, and `var.custom_port` is `null`.
+
+**What is `var.port` inside the module, and how do you make it fall back to 8080?**
+
+- A. `8080`, because a null argument always falls back to the default
+- B. `0`; convert the passed value with `tonumber(var.custom_port)` to select the default
+- C. An error, because `null` isn't a valid number; wrap the argument in `coalesce()`
+- D. `null`; add `nullable = false` to the variable, so that a null argument uses the default
+
+---
+
+## Question 26 (Objective 4d)
+
+```hcl
+variable "disk" {
+  type = object({
+    name = string
+    size = optional(number, 50)
+  })
+}
+```
+
+The caller explicitly passes `disk = { name = "data", size = null }`.
+
+**What is `var.disk.size`?**
+
+- A. `null`, because the caller explicitly supplied it
+- B. An error, because the input contains a null number
+- C. `0`, the zero value for a number
+- D. `50`, the default declared by `optional()`
+
+---
+
+## Question 27 (Objective 4e)
+
+```hcl
+variable "amis" {
+  type = map(string)
+  default = {
+    "us-east-1" = "ami-0aaa1111"
+    "eu-west-1" = "ami-0bbb2222"
+  }
+}
+```
+
+The instance must use the AMI for `var.region`, or `ami-0d123456789abcdef` when `var.region` isn't a key in the map.
+
+**Which expression meets the requirement?**
+
+- A. `var.amis[var.region]`
+- B. `lookup(var.amis, var.region, "ami-0d123456789abcdef")`
+- C. `element(var.amis, var.region)`
+- D. `coalesce(var.amis[var.region], "ami-0d123456789abcdef")`
+
+---
+
+## Question 28 (Objective 4e)
+
+The resource `aws_cloudwatch_dashboard.ops` must exist only when `var.environment` is `"prod"`.
+
+**Which argument achieves this?**
+
+- A. `count = var.environment == "prod" ? 1 : 0`
+- B. `count = var.environment == "prod" ? 0 : 1`
+- C. `for_each = var.environment == "prod"`
+- D. `for_each = toset([var.environment])`
+
+---
+
+## Question 29 (Objective 4f)
+
+```hcl
+resource "aws_subnet" "app" {
   vpc_id     = aws_vpc.main.id
   cidr_block = "10.0.1.0/24"
+  depends_on = [aws_vpc.main]
 }
 ```
-How does Terraform understand the order in which these resources must be created?
-- A. Terraform provisions both resources simultaneously and waits for AWS to resolve the dependency.
-- B. Through an **implicit dependency** inferred automatically from the attribute reference `aws_vpc.main.id`.
-- C. Because `aws_vpc` appears above `aws_subnet` in the text file.
-- D. Through an explicit dependency created by `depends_on = [aws_vpc.main]`.
+
+**What effect does the `depends_on` line have?**
+
+- A. None; the reference to `aws_vpc.main.id` already creates the same dependency
+- B. It makes Terraform create the subnet before the VPC
+- C. It creates a cycle with the implicit dependency, so the plan fails
+- D. It forces the subnet to be replaced whenever the VPC changes
 
 ---
 
-### Question 24 (Objective 4c)
-Consider the following variable definition hierarchy:
-1. Environment variable: `export TF_VAR_node_count=2`
-2. `terraform.tfvars`: `node_count = 5`
-3. `cluster.auto.tfvars`: `node_count = 10`
-4. CLI flag: `terraform plan -var="node_count=20"`
+## Question 30 (Objective 4f)
 
-What value will `var.node_count` resolve to during `terraform plan`?
-- A. `2`
-- B. `20`
-- C. `10`
-- D. `5`
+Two security groups each contain an inline `ingress` rule whose `security_groups` argument references the other group's `id`. `terraform plan` fails with `Error: Cycle: aws_security_group.db, aws_security_group.app`.
+
+**Which change removes the cycle?**
+
+- A. Add `depends_on` to both security groups, each pointing at the other
+- B. Run `terraform apply -target` on one group first, and then apply the other
+- C. Create both groups without inline rules, and define the rules as separate rule resources that reference both groups
+- D. Increase `-parallelism`, so that both groups can be created at the same time
 
 ---
 
-### Question 25 (Objective 4d)
-Which of the following data types in Terraform is a **structural type** that can contain attributes of different types (heterogeneous schema)?
-- A. `list(string)`
-- B. `object({ name = string, port = number, enabled = bool })`
-- C. `set(number)`
-- D. `map(string)`
+## Question 31 (Objective 4g)
+
+`aws_instance.app` sets `ami = data.aws_ami.app.id` and uses an ARM instance type. The AMI lookup completes during planning. If the AMI's `architecture` isn't `arm64`, the plan must fail with a clear error that is reported against the instance.
+
+**Which addition meets the requirement?**
+
+- A. A `check` block that asserts `data.aws_ami.app.architecture == "arm64"`
+- B. A `precondition` in the data source's `lifecycle` block that checks `self.architecture == "arm64"`
+- C. A `precondition` in the `lifecycle` block of `aws_instance.app` that checks `data.aws_ami.app.architecture == "arm64"`
+- D. A root output precondition that tests `data.aws_ami.app.architecture == "arm64"`
 
 ---
 
-### Question 26 (Objective 4e)
-What is the key advantage of using `for_each` over `count` when provisioning a set of similar resources (e.g., IAM users or DNS records)?
-- A. `for_each` does not require Terraform state storage.
-- B. `for_each` executes 10 times faster than `count`.
-- C. `for_each` binds each resource instance to a distinct map or set key (e.g., `aws_iam_user.dev["alice"]`), so removing an item from the collection deletes only that specific resource without shifting indices and triggering unwanted recreations of sibling resources.
-- D. `count` can only be used with numbers greater than 10.
+## Question 32 (Objective 4g)
 
----
-
-### Question 27 (Objective 4e)
-You have a list of subnet CIDR blocks defined as:
 ```hcl
-variable "subnets" {
-  type    = list(string)
-  default = ["10.0.1.0/24", "10.0.2.0/24"]
-}
-```
-If you want to iterate over `var.subnets` using `for_each` in an `aws_subnet` resource, which function MUST you use to satisfy Terraform's type constraint for `for_each`?
-- A. `tolist(var.subnets)`
-- B. `flatten(var.subnets)`
-- C. `toset(var.subnets)`
-- D. `distinct(var.subnets)`
+variable "ami_id" {
+  type = string
 
----
-
-### Question 28 (Objective 4e)
-Which built-in function should you use to retrieve a value from a map based on a key, with a guaranteed fallback default value if the key does not exist?
-- A. `lookup(map, key, default)`
-- B. `find(map, key, default)`
-- C. `element(map, key)`
-- D. `match(map, key)`
-
----
-
-### Question 29 (Objective 4e)
-What does the built-in function `element(["a", "b", "c"], 4)` return?
-- A. `"a"`
-- B. `null`
-- C. `"b"`
-- D. An out-of-bounds error
-
----
-
-### Question 30 (Objective 4f — Expanded in 004)
-You have an `aws_security_group` resource that is modified frequently. You want an `aws_instance` resource to be forcefully destroyed and recreated whenever the security group's ID changes. Which meta-argument inside the `lifecycle` block achieves this?
-- A. `ignore_changes = [security_groups]`
-- B. `prevent_destroy = false`
-- C. `replace_triggered_by = [aws_security_group.web.id]`
-- D. `create_before_destroy = true`
-
----
-
-### Question 31 (Objective 4f — Expanded in 004)
-Why must an engineer exercise caution when setting `create_before_destroy = true` on a resource?
-- A. Because it causes `terraform validate` to fail.
-- B. Because it only works with local backend state.
-- C. Because the `create_before_destroy` behavior propagates upstream to all resources that depend on it, potentially forcing replacements of dependent resources earlier than expected.
-- D. Because it permanently disables `terraform destroy`.
-
----
-
-### Question 32 (Objective 4g — New in 004)
-An engineer wants to ensure that any caller passing a CIDR block to `variable "vpc_cidr"` must supply an address that begins with `"10."`. If they provide any other prefix, Terraform should halt during `terraform plan` with a clear explanation. How should this be implemented?
-- A. Using a standalone `check` block
-- B. Using a Sentinel policy on the local workstation
-- C. Using a `precondition` block inside `provider "aws"`
-- D. Using a `validation` block with `condition` and `error_message` inside the `variable "vpc_cidr"` block
-
----
-
-### Question 33 (Objective 4g — New in 004)
-An engineer places a `postcondition` block inside an `aws_ebs_volume` resource's `lifecycle` block:
-```hcl
-lifecycle {
-  postcondition {
-    condition     = self.encrypted == true
-    error_message = "All provisioned EBS volumes must be encrypted at rest!"
+  validation {
+    condition     = regex("^ami-", var.ami_id)
+    error_message = "The ami_id value must start with \"ami-\"."
   }
 }
 ```
-What does `self` refer to inside this `postcondition` block?
-- A. The Terraform CLI process
-- B. The remote state backend
-- C. The root module's variables map
-- D. The attributes of the specific `aws_ebs_volume` resource instance being evaluated after provisioning
+
+Even a valid value such as `ami-0abc1234` makes the plan fail with `Invalid variable validation result`. Invalid values must fail with the custom error message.
+
+**Which `condition` fixes the validation?**
+
+- A. `condition = regex("^ami-", var.ami_id) != null`
+- B. `condition = can(regex("^ami-", var.ami_id))`
+- C. `condition = try(regex("^ami-", var.ami_id))`
+- D. `condition = contains(var.ami_id, "ami-")`
 
 ---
 
-### Question 34 (Objective 4g — New in 004)
-An operations team configures a standalone `check` block in their root module to monitor the HTTP status code of an external API endpoint. During `terraform apply`, the endpoint returns HTTP `503 Service Unavailable`, causing the `assert` condition to evaluate to `false`. What happens to the Terraform run?
-- A. Terraform immediately aborts the run, marks all resources in state as tainted, and exits with code 1.
-- B. Terraform issues a **Warning** message containing the `error_message`, but does **not** fail or halt the `apply` operation.
-- C. Terraform automatically switches to the backup provider.
-- D. Terraform destroys all resources created so far.
+## Question 33 (Objective 4h)
 
----
-
-### Question 35 (Objective 4h — New in 004)
-A developer marks a sensitive database password variable as `sensitive = true`. What protection does this provide, and what is its primary security limitation?
-- A. It fully encrypts the password in `terraform.tfstate`, but displays it in clear text on the terminal screen.
-- B. It redacts the password from CLI terminal outputs and logs (`(sensitive value)`), but stores the secret in **plaintext JSON** inside `terraform.tfstate`.
-- C. It prevents child modules from accessing the variable.
-- D. It prevents the state file from being pushed to remote backends.
-
----
-
-### Question 36 (Objective 4h — New in 004)
-In Terraform 1.12+, how can an engineer retrieve credentials dynamically during a run and guarantee they are **NEVER** persisted into `terraform.tfstate` or saved binary plan files?
-- A. Pass credentials via `terraform.tfvars.json` and delete the file immediately after apply.
-- B. Set `TF_LOG=OFF`.
-- C. Use an `ephemeral` resource block (e.g., `ephemeral "aws_secretsmanager_secret_version"`) and pass its attributes into write-only arguments (`*_wo`).
-- D. Use a standard `data` source block and run `terraform plan -sensitive`.
-
----
-
-### Question 37 (Objective 4h — New in 004)
-When using write-only arguments (e.g., `password_wo` on `aws_db_instance`), why is the companion integer argument `password_wo_version` required?
-- A. To tell Terraform how many days until the password expires.
-- B. Because Terraform does not store `password_wo` in state, incrementing `password_wo_version` signals to Terraform that the password has changed and must be updated in the cloud.
-- C. To indicate the version of the cloud provider API being targeted.
-- D. To encrypt the password using SHA-256.
-
----
-
-### Question 38 (Objective 4a & 4f)
-Why does HashiCorp classify provisioners (`local-exec`, `remote-exec`) as a **measure of last resort**?
-- A. Because provisioners cannot run bash scripts.
-- B. Because provisioners are deprecated and will be removed in Terraform 2.0.
-- C. Because provisioners introduce imperative commands that break Terraform's declarative model, do not support drift detection, and create dependencies on direct OS access.
-- D. Because provisioners only work on Windows machines.
-
----
-
-### Question 39 (Objective 4f)
-If a creation-time provisioner on an `aws_instance` resource fails and `on_failure = fail` (the default), what state does Terraform leave the resource in?
-- A. The resource is recorded in state and marked as **tainted (degraded)**, so that Terraform will destroy and recreate it on the next `apply`.
-- B. The resource is removed from state, leaving an untracked zombie in the cloud.
-- C. Terraform ignores the failure and continues execution without warnings.
-- D. The resource is immediately destroyed from AWS.
-
----
-
-### Question 40 (Objective 5a)
-Which module `source` string represents a child module residing on the local filesystem in a directory named `network` located one level above the current directory?
-- A. `source = "network"`
-- B. `source = "../network"`
-- C. `source = "terraform-local/network"`
-- D. `source = "local://network"`
-
----
-
-### Question 41 (Objective 5b)
-Can a parent root module access internal variables or unexported resources declared inside a child module (e.g., referencing `module.vpc.aws_subnet.public.id` directly)?
-- A. No, child modules encapsulate their implementation; the parent can only access values that the child module explicitly exposes via an `output` block.
-- B. Yes, but only if both modules share the same `providers` block.
-- C. Yes, parent modules automatically inherit full visibility of all child module resources.
-- D. Yes, but only if `TF_VAR_allow_child_access=true` is set.
-
----
-
-### Question 42 (Objective 5d)
-Which module source type natively supports the `version` argument inside a `module` block?
-- A. Local directory sources (e.g., `source = "./modules/vpc"`)
-- B. Generic Git repository sources using HTTP (e.g., `source = "git::https://example.com/repo.git"`)
-- C. Local zip archives
-- D. Terraform Registry sources (Public Registry or HCP Terraform Private Registry)
-
----
-
-### Question 43 (Objective 6a)
-When using the `local` state backend, where are state files for non-default CLI workspaces (e.g., a workspace named `stage`) stored on disk?
-- A. `/tmp/stage.tfstate`
-- B. `terraform.tfstate.d/stage/terraform.tfstate`
-- C. `~/.terraform.d/workspaces/stage.json`
-- D. `terraform.tfstate.stage`
-
----
-
-### Question 44 (Objective 6b)
-An engineer executes `terraform apply` and receives an error message stating that the state file is locked by another process (Lock ID: `a8b2c4d6-1234`). After verifying with the team that the previous CI/CD runner crashed unexpectedly and no other execution is running, which command should be used to release the lock?
-- A. `terraform force-unlock a8b2c4d6-1234`
-- B. `terraform state delete-lock`
-- C. `terraform init -reconfigure`
-- D. `terraform unlock -force`
-
----
-
-### Question 45 (Objective 6c)
-You configure an S3 remote backend:
 ```hcl
-terraform {
-  backend "s3" {
-    bucket       = "corp-tf-state"
-    key          = "prod/terraform.tfstate"
-    region       = "us-east-1"
-    encrypt      = true
-    use_lockfile = true
-  }
+variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
+output "connection_string" {
+  value = "postgres://app:${var.db_password}@${aws_db_instance.main.address}:5432/app"
 }
 ```
-Why can you NOT use `bucket = var.state_bucket_name` inside this `backend` block?
-- A. Because backend blocks are evaluated during `terraform init` before variables, locals, or data sources are loaded.
-- B. Because the S3 backend requires lowercase bucket names.
-- C. Because HashiCorp removed variable support in Terraform 1.12.
-- D. Because variables can only be passed via command-line flags.
+
+`terraform plan` fails with `Output refers to sensitive values`. The connection string must stay redacted in ordinary plan and apply output.
+
+**Which change fixes the error?**
+
+- A. Wrap the value in `nonsensitive()`
+- B. Add `ephemeral = true` to the output
+- C. Remove `sensitive = true` from the variable
+- D. Add `sensitive = true` to the output
 
 ---
 
-### Question 46 (Objective 6c)
-In Terraform 1.12+, what is the purpose of setting `use_lockfile = true` in an Amazon S3 `backend` block?
-- A. It prevents team members from downloading the state file.
-- B. It locks the local `.terraform.lock.hcl` file in S3.
-- C. It encrypts the state file using KMS customer managed keys.
-- D. It enables native S3 state locking using S3 conditional writes (`.tflock`), eliminating the need to provision and manage a DynamoDB table for state locking.
+## Question 34 (Objective 4h)
+
+Vault already trusts HCP Terraform through JWT authentication and a bound Vault role. A workspace must configure the Vault provider without any Vault token or other long-lived Vault credential stored in the workspace or in the configuration.
+
+**Which setup meets the requirement?**
+
+- A. Enable dynamic provider credentials for Vault by setting `TFC_VAULT_PROVIDER_AUTH`, `TFC_VAULT_ADDR` and `TFC_VAULT_RUN_ROLE` on the workspace
+- B. Store `VAULT_TOKEN` as a sensitive environment variable in the workspace
+- C. Pass the token in a sensitive Terraform variable, and reference it in the provider's `token` argument
+- D. Commit an AppRole `role_id` and `secret_id` to a `.tfvars` file that only this workspace reads
 
 ---
 
-### Question 47 (Objective 6d — Expanded in 004)
-A developer runs `terraform plan` and notices that an AWS security group rule created outside of Terraform has diverged from the configuration file. Which command safely inspects and updates the state file to reflect this real-world drift **WITHOUT** making any changes to cloud infrastructure?
-- A. `terraform apply -refresh-only`
-- B. `terraform import`
-- C. `terraform state repair`
-- D. `terraform refresh` (standalone command)
+## Question 35 (Objective 5a)
+
+A repository contains a root configuration in `environments/prod`, a child module in `modules/service`, and a sibling module in `modules/metrics`. The installed service module calls metrics using `source = "../metrics"`. Which directory supplies the metrics module?
+
+- A. `environments/metrics`, relative to the root configuration
+- B. `modules/metrics`, relative to the calling service module
+- C. `metrics`, relative to the repository’s top-level directory
+- D. `.terraform/metrics`, relative to the provider installation directory
 
 ---
 
-### Question 48 (Objective 6d — Expanded in 004)
-An engineer wants to refactor their code by renaming `aws_instance.legacy_web` to `aws_instance.frontend` without destroying and recreating the live virtual machine in AWS. Which declarative HCL construct achieves this cleanly across the entire team via Git?
-- A. Run `terraform state mv` in local terminal and push the binary state to Git.
-- B. ```hcl
-  removed {
-    from = aws_instance.legacy_web
-    to   = aws_instance.frontend
-  }
-  ```
-- C. `lifecycle { rename_to = "frontend" }` inside the instance block.
-- D. ```hcl
-  moved {
-    from = aws_instance.legacy_web
-    to   = aws_instance.frontend
-  }
-  ```
+## Question 36 (Objective 5a)
+
+**True or False:** Terraform reads modules with a local path source, such as `./modules/network`, directly from their directory, and `terraform init` doesn't copy them into `.terraform/modules`.
+
+- A. True
+- B. False
 
 ---
 
-### Question 49 (Objective 6d — Expanded in 004)
-A team wants Terraform to stop managing an old S3 bucket (`aws_s3_bucket.archive`) while leaving the live bucket intact in AWS. They remove the `resource` block from code and add:
+## Question 37 (Objective 5b)
+
+The root module calls `module "network"`, which creates `aws_vpc.main` but declares no outputs. The root module needs the VPC's ID.
+
+**Which change gives the root module the ID?**
+
+- A. Reference `module.network.aws_vpc.main.id` directly from the root module
+- B. Use `data "terraform_remote_state"` to read the VPC from the module's own state file
+- C. Declare `variable "vpc_id"` in the root module, and pass it to the module
+- D. Add `output "vpc_id" { value = aws_vpc.main.id }` to the module, and reference `module.network.vpc_id`
+
+---
+
+## Question 38 (Objective 5c)
+
 ```hcl
-removed {
-  from = aws_s3_bucket.archive
-  lifecycle {
-    destroy = false
-  }
+# modules/bucket/variables.tf
+variable "name" {
+  type = string
 }
 ```
-What happens when `terraform apply` is executed?
-- A. The live S3 bucket in AWS is permanently deleted.
-- B. Terraform throws an error because `destroy` must always be `true`.
-- C. Terraform archives the bucket contents to Glacier.
-- D. The S3 bucket is removed from `terraform.tfstate`, so Terraform stops managing it, while the bucket remains active and untouched in AWS.
 
----
-
-### Question 50 (Objective 7a — New in 004)
-You want to import an existing VPC (`vpc-0123456789abcdef0`) into Terraform. You write the following block in `main.tf`:
 ```hcl
-import {
-  to = aws_vpc.imported
-  id = "vpc-0123456789abcdef0"
+module "logs" {
+  source = "./modules/bucket"
+  name   = "acme-logs"
+  region = "us-east-1"
 }
 ```
-Which command instructs Terraform to inspect the live VPC and automatically write the matching HCL `resource "aws_vpc" "imported" { ... }` block to a new file named `vpc.tf`?
-- A. `terraform plan -generate-config-out=vpc.tf`
-- B. `terraform init -generate-config=vpc.tf`
-- C. `terraform import -generate=vpc.tf`
-- D. `terraform validate -out=vpc.tf`
+
+**After `terraform init` installs the module, what happens when you run `terraform validate`?**
+
+- A. Terraform ignores `region`, because the module doesn't declare it
+- B. Terraform passes `region` to the module's AWS provider configuration
+- C. It fails with `Unsupported argument`, because the module declares no variable named `region`
+- D. It succeeds, with a warning that `region` is unused
 
 ---
 
-### Question 51 (Objective 7b)
-Which command lists all resource and data source addresses currently tracked in the state file?
-- A. `terraform list`
-- B. `terraform state list`
-- C. `terraform show -resources`
-- D. `terraform state show`
+## Question 39 (Objective 5d)
+
+A team wants a registry module to pick up patch releases such as 2.3.1 and 2.3.2 when they run `terraform init -upgrade`, but never 2.4.0.
+
+**Which constraint expresses this?**
+
+- A. `version = "~> 2.3"`
+- B. `version = "2.3"`
+- C. `version = ">= 2.3.0"`
+- D. `version = "~> 2.3.0"`
 
 ---
 
-### Question 52 (Objective 7c)
-You suspect a serialization bug in the Google Cloud provider plugin and want to enable maximum debug logging **specifically for provider plugins** without logging verbose internal Terraform Core graph operations. Which environment variable configuration should you use?
-- A. `TF_PROVIDER_LOG=true`
-- B. `TF_LOG_PROVIDER=TRACE`
-- C. `TF_DEBUG_PLUGINS=1`
-- D. `TF_LOG=ERROR`
+## Question 40 (Objective 6a)
+
+A team keeps state on an unshared developer disk using the default local backend.
+
+**Which TWO statements describe limitations of that setup? (Select TWO)**
+
+- A. It doesn't lock the state, even between two processes on the same machine
+- B. Other hosts cannot read the latest snapshot from their own local disks
+- C. Its file lock cannot coordinate a run using a copy on another host
+- D. It doesn't support CLI workspaces
+- E. It can retain the previous state only if a remote backend is also configured
 
 ---
 
-### Question 53 (Objective 8a)
-When configuring the `cloud` block in Terraform HCL to connect a CLI configuration to HCP Terraform, which attribute is strictly required?
-- A. `token`
-- B. `hostname`
-- C. `organization`
-- D. `encryption_key`
+## Question 41 (Objective 6b)
+
+**True or False:** Running `terraform apply -lock=false` is safe whenever the backend supports locking, because the backend still serializes concurrent writes.
+
+- A. True
+- B. False
 
 ---
 
-### Question 54 (Objective 8c — New in 004)
-In HCP Terraform, what is the hierarchical relationship between Organizations, Projects, and Workspaces?
-- A. Projects and Workspaces are identical concepts.
-- B. Workspaces contain Projects, and Projects contain Organizations.
-- C. Projects exist only in CLI workspaces and cannot be used in HCP Terraform.
-- D. An Organization contains Projects, and Projects contain Workspaces.
+## Question 42 (Objective 6c)
+
+A production configuration stores its state with the `s3` backend, and that state contains database passwords.
+
+**Which TWO measures protect the confidentiality of the stored state? (Select TWO)**
+
+- A. Mark the passwords `sensitive = true`, which removes them from the state file
+- B. Enable S3 state locking to prevent overlapping writes to the same state object
+- C. Request server-side encryption for stored snapshots in the backend configuration
+- D. Enable bucket versioning so operators can restore a state snapshot after an overwrite
+- E. Restrict who can read the state object using a least-privilege IAM policy
 
 ---
 
-### Question 55 (Objective 8c — New in 004)
-A Platform Team wants to configure AWS access credentials once and apply them automatically to all 15 workspaces belonging to the `"Payments Platform"` Project. How should they configure this in HCP Terraform?
-- A. Run `terraform login` on every developer laptop.
-- B. Manually copy the variables into all 15 workspaces.
-- C. Commit the AWS credentials to `terraform.tfvars` in each repository.
-- D. Define a **Variable Set** containing the AWS credentials, and scope it to the `"Payments Platform"` **Project**.
+## Question 43 (Objective 6c)
+
+**True or False:** A `terraform` block can contain both a `cloud` block and a `backend "s3"` block, so that HCP Terraform runs the workspace while a copy of the state is kept in S3.
+
+- A. True
+- B. False
 
 ---
 
-### Question 56 (Objective 8b)
-Which HCP Terraform governance feature uses **OIDC Workload Identity Federation** to generate temporary, short-lived cloud credentials for AWS, Azure, GCP, and Vault, eliminating static long-lived access keys?
-- A. Dynamic Provider Credentials
-- B. Private Module Registry
-- C. Sentinel Hard Mandatory
-- D. Run Tasks
+## Question 44 (Objective 6d)
+
+`aws_instance.web` must be renamed to `aws_instance.app` without destroying the instance.
+
+**Which TWO approaches work? (Select TWO)**
+
+- A. Rename the block, and add a `moved` block from `aws_instance.web` to `aws_instance.app`
+- B. Rename the block, and run `terraform apply -replace=aws_instance.app`
+- C. Rename the block, and run `terraform apply -refresh-only`
+- D. Rename the block, and run `terraform state mv aws_instance.web aws_instance.app`
+- E. Rename the block, and add `lifecycle { create_before_destroy = true }`
 
 ---
 
-### Question 57 (Objective 8b)
-A security policy in HCP Terraform evaluates whether all newly created RDS instances have storage encryption enabled. The organization wants this policy to block runs automatically, but allows workspace administrators to manually override the failure in exceptional circumstances after documenting justification. Which Sentinel enforcement level must be used?
-- A. `Audit-Only`
-- B. `Soft Mandatory`
-- C. `Hard Mandatory`
-- D. `Advisory`
+## Question 45 (Objective 6d)
+
+An engineer is working interactively with automatic approval disabled. The application on `aws_instance.web` is corrupted. The configuration hasn't changed, so `terraform plan` shows no changes. The team wants Terraform to destroy and recreate the instance, without changing the state before anyone has reviewed a plan.
+
+**Which command should they use?**
+
+- A. `terraform taint aws_instance.web`, followed by `terraform apply`
+- B. `terraform apply -replace="aws_instance.web"`
+- C. `terraform state rm aws_instance.web`, followed by `terraform apply`
+- D. `terraform apply -refresh-only`
 
 ---
 
-## Complete Answer Key & In-Depth Technical Explanations
+## Question 46 (Objective 7a)
 
-1. **C** — In a **declarative** model, engineers declare the desired target state in HCL, and Terraform's engine calculates the dependency graph and executes the exact CRUD sequence needed to match that state.
-2. **A** — **Snowflake servers** are uniquely configured machines resulting from repeated manual changes ("ClickOps") and ad-hoc patching, leading to configuration drift and reproducibility failures.
-3. **D** — Terraform provides a **service-agnostic core workflow** and language, but resource types map 1:1 to each vendor's API schema (e.g., `aws_instance` vs `azurerm_linux_virtual_machine`).
-4. **D** — **Idempotence** ensures that applying an unchanged configuration repeatedly produces no changes or side effects once the target state is reached.
-5. **D** — **Day 1** operations involve provisioning foundational cloud infrastructure (networks, load balancers, managed databases), whereas Day 2 operations involve in-guest OS software configuration (managed by Ansible/Chef).
-6. **D** — Providers are declared inside `terraform { required_providers { ... } }`, and pessimistic minor constraint `~> 3.40` allows minor updates within the 3.x series (`>= 3.40.0, < 4.0.0`).
-7. **C** — Terraform Core launches provider plugin binaries as local subprocesses and communicates with them over local **gRPC** Inter-Process Communication.
-8. **C** — `terraform providers lock -platform=...` pre-fetches and records cryptographic checksums (`zh:` hashes) for specified target platforms in `.terraform.lock.hcl`.
-9. **C** — `.terraform.lock.hcl` pins provider versions and checksums across team environments and **must always be committed to Git**.
-10. **A** — An aliased provider (`provider "aws" { alias = "frankfurt" ... }`) allows managing multi-region resources within a single configuration via `provider = aws.frankfurt`.
-11. **B** — Terraform state is strictly for tracking infrastructure metadata and API mappings; it is not a container registry or application source code repository.
-12. **B** — Standard short-form provider addresses (e.g., `hashicorp/google`) default to the public Terraform Registry at `registry.terraform.io`.
-13. **A** — HashiCorp defines the core Terraform workflow as **Write $\rightarrow$ Plan $\rightarrow$ Apply**.
-14. **B & C** — `terraform init` is required whenever new child modules or new providers are declared or modified. Changing variable values, running `fmt`, or switching identical branches does not require re-initialization.
-15. **C** — `terraform validate` runs **offline**; it checks syntax, argument consistency, and schema rules locally, but does not authenticate to cloud APIs or verify permissions.
-16. **B** — Specifying `-out=tfplan` writes the plan to a binary file so that `terraform apply tfplan` executes deterministically without prompting for confirmation.
-17. **A** — Terraform is non-transactional: successfully created resources are recorded in `terraform.tfstate` and retained in the cloud so subsequent runs can resume idempotently.
-18. **C** — `terraform destroy` traverses the dependency graph in **reverse order** to safely delete dependent resources before their parents.
-19. **C** — `terraform fmt -check -recursive` checks formatting across all subdirectories and returns a non-zero exit code if any file requires formatting, making it ideal for CI linting.
-20. **D** — `terraform console` provides an interactive REPL shell for evaluating expressions and built-in functions.
-21. **D** — `terraform graph` generates the dependency graph in DOT format.
-22. **A** — `resource` blocks manage lifecycle (create, update, destroy), whereas `data` blocks read existing external attributes in read-only mode.
-23. **B** — Referencing an attribute of another resource (`aws_vpc.main.id`) creates an **implicit dependency**, instructing Terraform to provision the VPC before the subnet.
-24. **B** — CLI flags (`-var` and `-var-file`) have the highest priority in the variable definition precedence hierarchy, overriding `.auto.tfvars`, `terraform.tfvars`, and environment variables.
-25. **B** — `object({ ... })` is a structural type that groups named attributes of distinct types.
-26. **C** — `for_each` creates map-keyed instances (`aws_iam_user.dev["alice"]`), preventing index-shifting recreations when items are deleted from a list.
-27. **C** — `for_each` requires a map or a set of strings. A list of strings must be converted using `toset()`.
-28. **A** — `lookup(map, key, default)` returns the key's value or the fallback default if the key is missing.
-29. **A** — `element(list, index)` wraps around modulo length; for a 3-element list (indices 0, 1, 2), index 4 wraps to `4 % 3 = 1` $\rightarrow$ `"b"` (index 0 is `"a"`, index 1 is `"b"`, index 2 is `"c"`, index 3 is `"a"`, index 4 is `"b"`).
-30. **C** — `replace_triggered_by` forces destruction and replacement of a resource when referenced dependencies change.
-31. **C** — `create_before_destroy = true` propagates upstream through dependencies, requiring all dependent resources to also adopt create-before-destroy behavior.
-32. **D** — Variable `validation` blocks with `condition` and `error_message` validate input arguments before plan execution.
-33. **D** — Inside a `postcondition` block, `self` refers to the live attributes of the resource instance after creation/reading.
-34. **B** — Top-level `check` blocks emit non-blocking **Warnings**; they do not fail or halt `plan` or `apply`.
-35. **B** — `sensitive = true` only masks values in terminal output and logs; values are still stored in **plaintext JSON** inside `terraform.tfstate`.
-36. **C** — In Terraform 1.12+, `ephemeral` resources combined with write-only arguments (`*_wo`) ensure secret values are never persisted to state or plan files.
-37. **B** — Because write-only arguments are not saved in state, incrementing `password_wo_version` signals to Terraform that the password has changed and must be sent to the provider.
-38. **C** — Provisioners are procedural, non-declarative, non-idempotent, require direct credentials, and cannot detect drift; cloud-init or Packer images are preferred.
-39. **A** — A failed creation-time provisioner marks the resource as **tainted (degraded)** in state, triggering replacement on the next apply.
-40. **B** — Local filesystem module paths must begin with `./` or `../`.
-41. **A** — Modules enforce encapsulation; parent modules cannot access child resources directly and must read child `output` blocks.
-42. **D** — The `version` argument in `module` blocks is supported **only** for modules sourced from a Terraform Registry (Public Registry or HCP Terraform Private Registry).
-43. **B** — Non-default CLI workspaces store state under `terraform.tfstate.d/<WORKSPACE_NAME>/terraform.tfstate`.
-44. **A** — `terraform force-unlock <LOCK_ID>` releases an orphaned state lock.
-45. **A** — `backend` blocks are initialized during `terraform init` before variables or data sources are evaluated, so expressions like `var.*` are disallowed.
-46. **D** — `use_lockfile = true` enables native S3 locking via S3 conditional writes, eliminating the requirement for DynamoDB state locking.
-47. **A** — `terraform apply -refresh-only` inspects real-world drift and updates `terraform.tfstate` without modifying remote infrastructure.
-48. **D** — Declarative `moved` blocks instruct Terraform to rename resources or move them into modules in state without recreating them.
-49. **D** — A `removed` block with `lifecycle { destroy = false }` removes the resource from state tracking while leaving the real cloud asset running in AWS.
-50. **A** — `terraform plan -generate-config-out=FILE.tf` inspects declarative `import` blocks and automatically generates the matching HCL resource code.
-51. **B** — `terraform state list` lists all tracked resource addresses in the current state file.
-52. **B** — `TF_LOG_PROVIDER=TRACE` isolates verbose logging to provider plugins without capturing Terraform Core graph logs.
-53. **C** — The `cloud` block strictly requires `organization` to establish connectivity to HCP Terraform.
-54. **D** — In HCP Terraform, an **Organization** contains **Projects**, and Projects contain **Workspaces**.
-55. **D** — Defining a **Variable Set** and scoping it to the Project automatically propagates credentials to all workspaces within that Project.
-56. **A** — **Dynamic Provider Credentials** uses OIDC Workload Identity Federation to generate ephemeral cloud credentials per run.
-57. **B** — **Soft Mandatory** Sentinel policies halt runs on failure, but allow authorized administrators to override the failure and continue deployment.
+**Which TWO are advantages of `import` blocks over the `terraform import` command? (Select TWO)**
+
+- A. They don't need a resource block or `-generate-config-out` to import an object
+- B. The import is previewed in a plan before the state changes
+- C. They copy the object's settings from the cloud into `main.tf` on every run
+- D. They work without installing the provider
+- E. Many objects can be imported in one plan and apply, including through VCS-driven runs
+
+---
+
+## Question 47 (Objective 7a)
+
+Yesterday an engineer ran `terraform plan -generate-config-out=generated.tf` and kept the file. Today, after adding a second `import` block, the same command fails with `Target generated file already exists`.
+
+**What should the engineer do?**
+
+- A. Move the reviewed resources from `generated.tf` into the configuration and delete the file, or choose a new file name
+- B. Add `-out=import.tfplan` to the same generation command to save its result
+- C. Run `terraform init -upgrade`, which clears generated files
+- D. Delete the first `import` block, because only one import at a time can generate configuration
+
+---
+
+## Question 48 (Objective 7b)
+
+An auditor gives you yesterday's local state snapshot, named `audit.tfstate`. Your working directory uses a remote backend with newer state. With matching provider schemas installed, which command renders the archived file in human-readable form?
+
+- A. `terraform output -json`
+- B. `terraform state pull`
+- C. `terraform show -no-color`
+- D. `terraform show -no-color audit.tfstate`
+
+---
+
+## Question 49 (Objective 7c)
+
+With `TF_LOG_PATH` unset, an engineer runs `TF_LOG=DEBUG terraform plan > plan.txt` and finds no debug lines in `plan.txt`.
+
+**Where did the log messages go?**
+
+- A. To standard error, which the `>` redirect doesn't capture
+- B. To `terraform.log` in the working directory, the default log file
+- C. Nowhere, because `TF_LOG` takes effect only when `TF_LOG_PATH` is also set
+- D. Nowhere, because logging provider activity also requires setting `TF_LOG_PROVIDER`
+
+---
+
+## Question 50 (Objective 8a)
+
+A VCS-driven production workspace must apply merged changes without waiting for a person, as long as the plan and all policy checks succeed.
+
+**Which setting achieves this?**
+
+- A. Set automatic application for runs queued by run triggers
+- B. Configure a run trigger that points the workspace at itself
+- C. Enable Auto-apply in the workspace's settings
+- D. Enable speculative plans on pull requests
+
+---
+
+## Question 51 (Objective 8a)
+
+**True or False:** When two pull requests are merged a minute apart, HCP Terraform can apply both runs in the same workspace at the same time, as long as they change different resources.
+
+- A. True
+- B. False
+
+---
+
+## Question 52 (Objective 8b)
+
+The QA team must queue plans, approve applies and edit variables in the `billing-staging` workspace. It must not change the workspace's settings or team access, and it must not delete the workspace.
+
+**Which workspace role fits?**
+
+- A. Read
+- B. Plan
+- C. Write
+- D. Admin
+
+---
+
+## Question 53 (Objective 8b)
+
+An OPA policy with the **mandatory** enforcement level fails on a run that proposes changes.
+
+**What can happen next?**
+
+- A. The run can advance on an ordinary apply approval alone
+- B. A user with Manage Policy Overrides can authorize the exception
+- C. Correcting the policy violation is the only route to apply
+- D. A user with queue-plan permission can bypass the failure by confirming it
+
+---
+
+## Question 54 (Objective 8b)
+
+A workspace uses Sentinel policy checks and produces a cost estimate for its runs. Finance requires a monthly cost increase above $500 to block apply even if a reviewer requests an exception.
+
+**What implements this?**
+
+- A. A pre-plan run task that compares cloud billing data with the configuration
+- B. A health assessment that runs nightly and alerts when costs rise
+- C. A `check` block that asserts on the monthly cost of each resource
+- D. A hard-mandatory Sentinel cost check in a policy set with overrides disabled
+
+---
+
+## Question 55 (Objective 8c)
+
+In the `Payments` project, a project-scoped variable set defines `instance_type = "t3.micro"`. The `payments-api` workspace in that project defines a workspace variable `instance_type = "m6i.large"`. The variable set is not marked as a priority set.
+
+**Which value does a run in `payments-api` use?**
+
+- A. `m6i.large`, because workspace variables take precedence over project-scoped variable sets
+- B. `t3.micro`, because project-scoped variable sets override workspace variables
+- C. Neither, because the run fails when the same variable is defined in two places
+- D. Whichever of the two values was saved most recently
+
+---
+
+## Question 56 (Objective 8c)
+
+One organization and one repository must serve `dev`, `staging` and `prod`. Development must follow the `main` branch, and production must change only when commits are merged into the `release` branch.
+
+**How should the HCP Terraform workspaces be organized?**
+
+- A. One workspace connected to `main`, with a CLI workspace for each environment
+- B. One workspace per environment, each in a different HCP Terraform organization
+- C. Three workspaces that all track `main`, using `-target` to limit what production applies
+- D. Separate workspaces on the same repository, tracking the branch for each environment
+
+---
+
+## Question 57 (Objective 8d)
+
+The company runs Terraform Enterprise at `tfe.acme.internal`. An engineer must connect a local configuration to it.
+
+**What does the engineer need to do?**
+
+- A. Run `terraform login`, which detects the Terraform Enterprise hostname automatically
+- B. Pass `-backend-config="hostname=tfe.acme.internal"` to `terraform init`
+- C. Run `terraform login tfe.acme.internal`, and set `hostname = "tfe.acme.internal"` in the `cloud` block
+- D. Set `TF_CLOUD_ORGANIZATION` to `tfe.acme.internal`, so that the CLI uses it as the hostname
+
+---
+
+**Finished?** Score yourself with the [answer key](./Practice_Exam_4_Answer_Key.md). For each miss, re-read the matching objective's study guide section before retaking any practice exam.

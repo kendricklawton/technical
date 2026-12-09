@@ -29,7 +29,7 @@ A payments microservice writes transaction records to an Amazon DynamoDB table w
 **Which architecture satisfies these filtering, enrichment, and delivery requirements with the LEAST custom code?**
 - A. Deploy an **Amazon EventBridge Pipe**: Configure DynamoDB Streams as the **Source**, specify an event filter pattern matching `{"dynamodb": {"NewImage": {"amount": {"N": [{"numeric": [">", 5000]}]}}}}`, configure an **Enrichment** step targeting an AWS Lambda function that queries the legacy API, and set the **Target** to the fraud SQS queue.
 - B. Write a custom AWS Lambda function triggered by DynamoDB Streams that parses records, executes filtering in Python, calls the legacy API, and writes to SQS.
-- C. Create an Amazon Kinesis Data Firehose delivery stream connected to DynamoDB Streams with inline AWS Lambda data transformation.
+- C. Create an Amazon Data Firehose delivery stream connected to DynamoDB Streams with inline AWS Lambda data transformation.
 - D. Configure an Amazon EventBridge Rule on the default bus with an input transformer passing data to an Amazon SNS topic.
 
 ---
@@ -78,7 +78,7 @@ A DevOps team needs to send real-time deployment status events from AWS CodePipe
 - A. Configure an **EventBridge API Destination**: Create an EventBridge **Connection** managing the OAuth 2.0 client credentials via AWS Secrets Manager, define the API Destination with the endpoint URL and an invocation rate limit of 50 requests per second, and attach it as the target of an EventBridge Rule.
 - B. Deploy an AWS Lambda function that fetches OAuth tokens from Secrets Manager, throttles calls using an in-memory token bucket algorithm, and makes HTTP requests.
 - C. Create an Amazon API Gateway HTTP API configured with an integration pointing to the third-party URL and attach an AWS WAF rate-limiting rule.
-- D. Stream events to an Amazon Kinesis Data Firehose delivery stream configured with a custom HTTP endpoint destination.
+- D. Stream events to an Amazon Data Firehose delivery stream configured with a custom HTTP endpoint destination.
 
 ---
 

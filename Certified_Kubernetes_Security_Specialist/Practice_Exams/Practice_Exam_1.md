@@ -18,7 +18,7 @@
 4. Ensure `kube-apiserver` restarts cleanly and re-encrypt all existing secrets across all namespaces: `kubectl get secrets --all-namespaces -o json | kubectl replace -f -`.
 
 **Verification:**
-Query etcd directly with `ETCDCTL_API=3 etcdctl get /registry/secrets/default/<secret-name>` and verify the prefix `k8s:enc:aescbc:v1:key1`.
+Query etcd directly with `etcdctl get /registry/secrets/default/db-creds` and verify the prefix `k8s:enc:aescbc:v1:key1`.
 
 ---
 

@@ -32,12 +32,12 @@ In a pooled multi-tenant RAG architecture using metadata filtering, the tenant i
 ---
 
 ### Question 2
-A healthcare network runs a clinical summarization microservice on AWS Fargate inside private VPC subnets (`10.50.0.0/16`) in `us-east-1` with **no Internet Gateway and no NAT Gateway**. The microservice must invoke `anthropic.claude-3-5-sonnet-20241022-v2:0` using the `Converse` API and query an **Amazon Bedrock Knowledge Base** using the `Retrieve` API. Additionally, the corporate network security team mandates a perimeter control ensuring that no workload inside the VPC can ever use the VPC network path to invoke any foundation model other than `anthropic.claude-3-5-sonnet-20241022-v2:0` or access resources outside AWS Organization `o-healthorg777`, even if a developer configures an overly permissive `*` IAM role inside the account.
+A healthcare network runs a clinical summarization microservice on AWS Fargate inside private VPC subnets (`10.50.0.0/16`) in `us-east-1` with **no Internet Gateway and no NAT Gateway**. The microservice must invoke `anthropic.claude-sonnet-4-6` using the `Converse` API and query an **Amazon Bedrock Knowledge Base** using the `Retrieve` API. Additionally, the corporate network security team mandates a perimeter control ensuring that no workload inside the VPC can ever use the VPC network path to invoke any foundation model other than `anthropic.claude-sonnet-4-6` or access resources outside AWS Organization `o-healthorg777`, even if a developer configures an overly permissive `*` IAM role inside the account.
 
 Which network architecture meets all of these requirements?
 
 - **A.** Provision an AWS Direct Connect public VIF to the Amazon Bedrock public regional endpoints and attach an AWS WAF WebACL to the Direct Connect router restricting the `modelId` header.
-- **B.** Provision AWS PrivateLink Interface VPC Endpoints for both `com.amazonaws.us-east-1.bedrock-runtime` and `com.amazonaws.us-east-1.bedrock-agent-runtime` with Private DNS enabled, and attach a **VPC Endpoint Policy** to `bedrock-runtime` scoping `bedrock:InvokeModel*` to the `anthropic.claude-3-5-sonnet-20241022-v2:0` ARN with a condition `"StringEquals": {"aws:PrincipalOrgID": "o-healthorg777"}`.
+- **B.** Provision AWS PrivateLink Interface VPC Endpoints for both `com.amazonaws.us-east-1.bedrock-runtime` and `com.amazonaws.us-east-1.bedrock-agent-runtime` with Private DNS enabled, and attach a **VPC Endpoint Policy** to `bedrock-runtime` scoping `bedrock:InvokeModel*` to the `anthropic.claude-sonnet-4-6` ARN with a condition `"StringEquals": {"aws:PrincipalOrgID": "o-healthorg777"}`.
 - **C.** Provision a VPC Gateway Endpoint for `com.amazonaws.us-east-1.bedrock` and add a route in the private subnet route table pointing `0.0.0.0/0` to the Gateway Endpoint.
 - **D.** Provision an Interface VPC Endpoint for `com.amazonaws.us-east-1.bedrock` (control plane only) and use NACLs to filter the foundation model ARN at Layer 4.
 
@@ -47,7 +47,7 @@ Which network architecture meets all of these requirements?
 **Correct Answer: B**
 
 #### Explanation
-To invoke `Converse`/`InvokeModel` and `Retrieve`/`RetrieveAndGenerate` privately without internet routing, you must provision **Interface VPC Endpoints (AWS PrivateLink)** for **`bedrock-runtime`** (model inference data plane) and **`bedrock-agent-runtime`** (Knowledge Base & Agent runtime data plane). Attaching a **VPC Endpoint Policy** restricting the allowed `Resource` ARN (`anthropic.claude-3-5-sonnet-20241022-v2:0`) and `aws:PrincipalOrgID` enforces a hard network-perimeter boundary regardless of how permissive a caller's IAM role might be.
+To invoke `Converse`/`InvokeModel` and `Retrieve`/`RetrieveAndGenerate` privately without internet routing, you must provision **Interface VPC Endpoints (AWS PrivateLink)** for **`bedrock-runtime`** (model inference data plane) and **`bedrock-agent-runtime`** (Knowledge Base & Agent runtime data plane). Attaching a **VPC Endpoint Policy** restricting the allowed `Resource` ARN (`anthropic.claude-sonnet-4-6`) and `aws:PrincipalOrgID` enforces a hard network-perimeter boundary regardless of how permissive a caller's IAM role might be.
 
 #### Distractor Analysis
 - **Why A is incorrect:** Direct Connect Public VIF routes to public IP space rather than private VPC endpoints, and AWS WAF cannot be attached directly to a Direct Connect router or Bedrock API endpoint.
@@ -90,7 +90,7 @@ Amazon Bedrock Agents provides two separate state maps in `InvokeAgent.sessionSt
 ---
 
 ### Question 4
-A security engineer is configuring an IAM Execution Role (`AppBedrockCallerRole`) in `us-east-1` (`Account 111122223333`) for an application that invokes the **US Cross-Region Inference Profile** `us.anthropic.claude-3-5-sonnet-20241022-v2:0` to dynamically route traffic across `us-east-1`, `us-east-2`, and `us-west-2` for high availability. The engineer attaches the following least-privilege IAM policy:
+A security engineer is configuring an IAM Execution Role (`AppBedrockCallerRole`) in `us-east-1` (`Account 111122223333`) for an application that invokes the **US Cross-Region Inference Profile** `us.anthropic.claude-sonnet-4-6` to dynamically route traffic across `us-east-1`, `us-east-2`, and `us-west-2` for high availability. The engineer attaches the following least-privilege IAM policy:
 ```json
 {
   "Version": "2012-10-17",
@@ -98,19 +98,19 @@ A security engineer is configuring an IAM Execution Role (`AppBedrockCallerRole`
     {
       "Effect": "Allow",
       "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-      "Resource": "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+      "Resource": "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-sonnet-4-6"
     }
   ]
 }
 ```
-When the application runs `converse(modelId="us.anthropic.claude-3-5-sonnet-20241022-v2:0")`, every request fails immediately with `AccessDeniedException`.
+When the application runs `converse(modelId="us.anthropic.claude-sonnet-4-6")`, every request fails immediately with `AccessDeniedException`.
 
 Why is `AccessDeniedException` occurring, and how must the IAM policy be updated?
 
 - **A.** Cross-Region Inference Profiles require `bedrock:CreateInferenceProfile` permission on `*` for every runtime `Converse` call.
 - **B.** Cross-Region Inference Profiles can only be invoked by the AWS Account Root user or roles with `AdministratorAccess`.
 - **C.** The `Action` must be changed from `bedrock:InvokeModel` to `bedrock:ConverseCrossRegion`.
-- **D.** Invoking a Cross-Region Inference Profile requires `bedrock:InvokeModel` permission on **both** the Inference Profile ARN in the requesting region (`us-east-1`) **and** the underlying Foundation Model ARNs (`arn:aws:bedrock:<region>::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0`) in every destination region included in that inference profile (`us-east-1`, `us-east-2`, and `us-west-2`).
+- **D.** Invoking a Cross-Region Inference Profile requires `bedrock:InvokeModel` permission on **both** the Inference Profile ARN in the requesting region (`us-east-1`) **and** the underlying Foundation Model ARNs (`arn:aws:bedrock:<region>::foundation-model/anthropic.claude-sonnet-4-6`) in every destination region included in that inference profile (`us-east-1`, `us-east-2`, and `us-west-2`).
 
 <details>
 <summary><strong>Reveal Answer & Detailed Architectural Analysis</strong></summary>
@@ -295,7 +295,7 @@ In Amazon OpenSearch Serverless, **Encryption Policies (`type: encryption`) appl
 ---
 
 ### Question 11
-A software company is fine-tuning `amazon.titan-text-express-v1` (or `amazon.nova-micro-v1:0`) using an Amazon Bedrock Model Customization Job (`CreateModelCustomizationJob`) on proprietary source code and internal architecture documentation stored in Amazon S3. The security team requires that:
+A software company is fine-tuning `amazon.nova-micro-v1:0` using an Amazon Bedrock Model Customization Job (`CreateModelCustomizationJob`) on proprietary source code and internal architecture documentation stored in Amazon S3. The security team requires that:
 1. The training job must run inside a private VPC environment so training data transfer to and from Amazon S3 never traverses the public internet.
 2. Both the fine-tuning job's temporary storage/output artifacts and the resulting **Custom Model** weights must be encrypted at rest using the company's KMS Customer Managed Key (CMK).
 3. No data submitted to the fine-tuning job or subsequent inference calls may ever be shared with third-party model providers or used to train base foundation models.
@@ -332,7 +332,7 @@ A developer is building an internal HR policy chatbot using Amazon Bedrock `Conv
 
 How should the Principal Security Engineer architect the permissions and invocation path for the HR application?
 
-- **A.** Grant `bedrock:ApplyGuardrail` on `*` and deny `bedrock:InvokeModel` on all foundation models, because `ApplyGuardrail` automatically invokes Claude 3.5 Sonnet.
+- **A.** Grant `bedrock:ApplyGuardrail` on `*` and deny `bedrock:InvokeModel` on all foundation models, because `ApplyGuardrail` automatically invokes Claude Sonnet 4.6.
 - **B.** Add `"Condition": {"Bool": {"bedrock:EncryptionEnabled": "true"}}` to the IAM role trust policy.
 - **C.** Configure an S3 Bucket Policy on the Model Invocation Logging bucket to reject logs that do not contain a Guardrail trace.
 - **D.** Scope the execution role to allow `bedrock:ApplyGuardrail` strictly on `arn:aws:bedrock:us-east-1:111122223333:guardrail/gr-hr-mandatory` and enforce mandatory guardrail invocation via IAM condition constraints / a locked-down inference proxy or Bedrock Agent alias where the guardrail is attached at the resource level and callers only have permission to invoke that protected alias.
@@ -417,7 +417,7 @@ Which **TWO** AWS controls should the architect combine to address both gaps? *(
 ---
 
 ### Question 15 *(Multiple Response — Choose TWO)*
-A cloud security architect is configuring **Amazon Bedrock Model Invocation Logging** to deliver full prompt and completion logs to an encrypted **Amazon CloudWatch Log Group** (`/aws/bedrock/modelinvocations`, encrypted with a KMS Customer Managed Key) and an **Amazon S3 Bucket** (`corp-bedrock-audit-logs-prod`, encrypted with the same KMS CMK). After calling `PutModelInvocationLoggingConfiguration`, the architect invokes `anthropic.claude-3-5-sonnet-20241022-v2:0` with a multimodal prompt containing a 4 MB high-resolution architectural diagram image and a text question. However, no logs appear in CloudWatch Logs or S3.
+A cloud security architect is configuring **Amazon Bedrock Model Invocation Logging** to deliver full prompt and completion logs to an encrypted **Amazon CloudWatch Log Group** (`/aws/bedrock/modelinvocations`, encrypted with a KMS Customer Managed Key) and an **Amazon S3 Bucket** (`corp-bedrock-audit-logs-prod`, encrypted with the same KMS CMK). After calling `PutModelInvocationLoggingConfiguration`, the architect invokes `anthropic.claude-sonnet-4-6` with a multimodal prompt containing a 4 MB high-resolution architectural diagram image and a text question. However, no logs appear in CloudWatch Logs or S3.
 
 Which **TWO** configuration requirements must be verified and fixed so both text and multimodal image invocation logs are delivered successfully? *(Choose TWO.)*
 

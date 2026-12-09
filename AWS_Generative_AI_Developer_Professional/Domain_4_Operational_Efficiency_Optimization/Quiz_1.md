@@ -5,7 +5,7 @@
 ---
 
 ### Question 1
-A financial services company operates a multi-turn regulatory assistant on Amazon Bedrock using Anthropic Claude 3.5 Sonnet via the `Converse` API. Every request includes an 18,000-token system prompt containing static compliance rules, 4,500 tokens of JSON tool schemas, and the user's question. To reduce input token costs and Time to First Token (TTFT), an engineer adds `{"cachePoint": {"type": "default"}}` at the end of the `system` array and at the end of the `toolConfig.tools` array. However, after deploying to production with 80 requests per minute, Amazon CloudWatch metrics show `CacheWriteInputTokenCount` incrementing on 100% of invocations while `CacheReadInputTokenCount` remains at zero.
+A financial services company operates a multi-turn regulatory assistant on Amazon Bedrock using Anthropic Claude Sonnet 4.6 via the `Converse` API. Every request includes an 18,000-token system prompt containing static compliance rules, 4,500 tokens of JSON tool schemas, and the user's question. To reduce input token costs and Time to First Token (TTFT), an engineer adds `{"cachePoint": {"type": "default"}}` at the end of the `system` array and at the end of the `toolConfig.tools` array. However, after deploying to production with 80 requests per minute, Amazon CloudWatch metrics show `CacheWriteInputTokenCount` incrementing on 100% of invocations while `CacheReadInputTokenCount` remains at zero.
 
 Upon inspecting the application code, the architect discovers the `system` prompt starts with:
 `"System Context [RequestUUID: " + str(uuid.uuid4()) + " | Timestamp: " + datetime.utcnow().isoformat() + "]: You are a regulatory compliance auditor..."`
@@ -13,7 +13,7 @@ Upon inspecting the application code, the architect discovers the `system` promp
 What is the root cause of the 0% cache hit rate, and how should the architect fix it?
 
 - **A.** Move the dynamic `RequestUUID` and `Timestamp` metadata out of the `system` prompt and append them to the final `user` message block after all `cachePoint` markers, ensuring the token prefix preceding the `cachePoint` checkpoints remains 100% byte-for-byte identical across requests.
-- **B.** Increase the size of the `system` prompt from 18,000 tokens to at least 32,768 tokens, because Anthropic Claude 3.5 Sonnet requires a minimum prefix threshold of 32,768 tokens before activating regional KV cache reads.
+- **B.** Increase the size of the `system` prompt from 18,000 tokens to at least 32,768 tokens, because Anthropic Claude Sonnet 4.6 requires a minimum prefix threshold of 32,768 tokens before activating regional KV cache reads.
 - **C.** Replace `"cachePoint": {"type": "default"}` with `"cachePoint": {"type": "semantic", "similarityThreshold": 0.95}` so Amazon Bedrock ignores minor UUID and timestamp token variations at the beginning of the prompt.
 - **D.** Provision an Amazon ElastiCache for Valkey cluster and attach its VPC Endpoint ARN to the `Converse` API `cacheConfig` parameter, because Amazon Bedrock does not persist prefix KV caches across separate stateless HTTP invocations by default.
 
@@ -26,7 +26,7 @@ What is the root cause of the 0% cache hit rate, and how should the architect fi
 Amazon Bedrock Prompt Caching (`cachePoint`) works via **exact cryptographic prefix matching** of the tokenized sequence from the very first token of the request up to the `cachePoint` boundary. Injecting a unique `uuid4()` and `Timestamp` at the beginning of the `system` block alters the very first tokens of the prefix on every single API call, causing every request to compute a brand-new prefix hash (`CacheWriteInputTokenCount`) and pay the 25% cache write premium without ever achieving a cache read hit. Moving all dynamic per-request variables (timestamps, request IDs, user profile attributes) to the end of the `messages` array *after* the final `cachePoint` guarantees an identical static prefix across all calls within the 5-minute TTL window.
 
 #### Distractor Analysis
-- **Why B is incorrect:** The minimum token threshold for Prompt Caching on Anthropic Claude 3.5 Sonnet is **1,024 tokens** (and 2,048 tokens for Claude 3.5 Haiku), not 32,768 tokens. An 18,000-token system prompt already far exceeds the minimum threshold.
+- **Why B is incorrect:** The minimum token threshold for Prompt Caching on Anthropic Claude Sonnet 4.6 is **1,024 tokens** (and 4,096 tokens for Claude Haiku 4.5), not 32,768 tokens. An 18,000-token system prompt already far exceeds the minimum threshold.
 - **Why C is incorrect:** Amazon Bedrock `cachePoint` only supports `"type": "default"` for deterministic token-prefix KV caching; there is no `"type": "semantic"` parameter native to the `Converse` API `cachePoint` specification.
 - **Why D is incorrect:** Amazon Bedrock Prompt Caching is a fully managed internal KV-cache within the Bedrock service infrastructure; it does not accept or require external ElastiCache cluster ARNs in the API payload.
 </details>
@@ -60,12 +60,12 @@ To bypass Foundation Model invocation altogether for differently worded but sema
 ---
 
 ### Question 3
-An e-commerce marketplace ingests 4 million new seller product listings every night between 10:00 PM and 11:30 PM. A processing pipeline must analyze each listing's title and raw description using Anthropic Claude 3.5 Haiku on Amazon Bedrock to generate standardized taxonomy tags and compliance flags before the catalog search index refreshes at 6:00 AM the next morning. Currently, an AWS Step Functions Distributed Map invokes `InvokeModel` synchronously using On-Demand throughput, which causes severe `ThrottlingException` (HTTP 429) errors that spill over and impact the company's live customer-facing shopping assistant, while costing \$180,000 per month.
+An e-commerce marketplace ingests 4 million new seller product listings every night between 10:00 PM and 11:30 PM. A processing pipeline must analyze each listing's title and raw description using Anthropic Claude Haiku 4.5 on Amazon Bedrock to generate standardized taxonomy tags and compliance flags before the catalog search index refreshes at 6:00 AM the next morning. Currently, an AWS Step Functions Distributed Map invokes `InvokeModel` synchronously using On-Demand throughput, which causes severe `ThrottlingException` (HTTP 429) errors that spill over and impact the company's live customer-facing shopping assistant, while costing \$180,000 per month.
 
 What is the MOST cost-effective architectural change that eliminates throttling contention with the live shopping assistant while meeting the 6:00 AM deadline?
 
-- **A.** Purchase 15 Model Units (MUs) of Provisioned Throughput with a 6-month commitment for Claude 3.5 Haiku and dedicate the Provisioned Model ARN to the nightly Step Functions Distributed Map.
-- **B.** Switch the nightly Step Functions Distributed Map from the regional Claude 3.5 Haiku model ID to the `us.anthropic.claude-3-5-haiku-20241022-v1:0` Cross-Region Inference (CRIS) profile.
+- **A.** Purchase 15 Model Units (MUs) of Provisioned Throughput with a 6-month commitment for Claude Haiku 4.5 and dedicate the Provisioned Model ARN to the nightly Step Functions Distributed Map.
+- **B.** Switch the nightly Step Functions Distributed Map from the regional Claude Haiku 4.5 model ID to the `us.anthropic.claude-haiku-4-5-20251001-v1:0` Cross-Region Inference (CRIS) profile.
 - **C.** Aggregate the nightly product listings into JSONL files in Amazon S3 and submit an Amazon Bedrock Batch Inference job (`CreateModelInvocationJob`), triggering downstream catalog indexing via an Amazon EventBridge rule upon job completion.
 - **D.** Deploy an Amazon SQS FIFO queue with a concurrency limit of 5 AWS Lambda workers to trickle requests to the On-Demand `InvokeModel` endpoint over 8 hours.
 
@@ -88,14 +88,14 @@ What is the MOST cost-effective architectural change that eliminates throttling 
 ---
 
 ### Question 4
-A healthcare technology company runs an internal clinical coding assistant on Amazon Bedrock using Anthropic Claude 3.5 Sonnet (`$3.00` per 1M input tokens, `$15.00` per 1M output tokens On-Demand). An architecture review of 30 days of Bedrock Model Invocation Logs shows that 70% of incoming prompts are straightforward ICD-10 code lookups or simple formatting requests that Anthropic Claude 3.5 Haiku (`$0.80` per 1M input tokens, `$4.00` per 1M output tokens) answers with identical clinical accuracy, while only 30% of prompts involve complex multi-pathology differential coding requiring Claude 3.5 Sonnet.
+A healthcare technology company runs an internal clinical coding assistant on Amazon Bedrock using Anthropic Claude Sonnet 4.6 (`$3.00` per 1M input tokens, `$15.00` per 1M output tokens On-Demand). An architecture review of 30 days of Bedrock Model Invocation Logs shows that 70% of incoming prompts are straightforward ICD-10 code lookups or simple formatting requests that Anthropic Claude Haiku 4.5 (`$0.80` per 1M input tokens, `$4.00` per 1M output tokens) answers with identical clinical accuracy, while only 30% of prompts involve complex multi-pathology differential coding requiring Claude Sonnet 4.6.
 
 The engineering team has only two developers and wants to reduce inference spend by at least 35% and improve average response latency **without** building, training, or maintaining a custom classification model or client-side routing microservice. Which solution should they implement?
 
-- **A.** Configure an Amazon Bedrock Guardrail topic filter that blocks simple ICD-10 queries from reaching Claude 3.5 Sonnet and redirects the client application via an HTTP 302 status code to Claude 3.5 Haiku.
-- **B.** Enable `performanceConfig={"latency": "optimized"}` on the existing Claude 3.5 Sonnet invocations so Bedrock dynamically prunes 70% of the model parameters for simple prompts.
-- **C.** Switch the `modelId` to the System-Defined Cross-Region Inference profile `us.anthropic.claude-3-5-sonnet-20241022-v2:0` so Bedrock automatically routes simple prompts to regions with cheaper spot token pricing.
-- **D.** Replace the Claude 3.5 Sonnet `modelId` in the `Converse` API call with the Amazon Bedrock Intelligent Prompt Router ARN for the Anthropic Claude family (`default-prompt-router/anthropic.claude:1`).
+- **A.** Configure an Amazon Bedrock Guardrail topic filter that blocks simple ICD-10 queries from reaching Claude Sonnet 4.6 and redirects the client application via an HTTP 302 status code to Claude Haiku 4.5.
+- **B.** Enable `performanceConfig={"latency": "optimized"}` on the existing Claude Sonnet 4.6 invocations so Bedrock dynamically prunes 70% of the model parameters for simple prompts.
+- **C.** Switch the `modelId` to the System-Defined Cross-Region Inference profile `us.anthropic.claude-sonnet-4-6` so Bedrock automatically routes simple prompts to regions with cheaper spot token pricing.
+- **D.** Replace the Claude Sonnet 4.6 `modelId` in the `Converse` API call with the Amazon Bedrock Intelligent Prompt Router ARN for the Anthropic Claude family (`default-prompt-router/anthropic.claude:1`).
 
 <details>
 <summary><strong>Answer & Detailed Explanation</strong></summary>
@@ -103,12 +103,12 @@ The engineering team has only two developers and wants to reduce inference spend
 **Correct Answer: D**
 
 #### Explanation
-**Amazon Bedrock Intelligent Prompt Routing** evaluates the complexity of each incoming prompt in real time and automatically routes simple requests to the smaller, faster, cheaper model (**Claude 3.5 Haiku**) and complex requests to the frontier model (**Claude 3.5 Sonnet**) within the same model family—all behind a single unified Prompt Router ARN. It requires zero custom classifier training or application routing logic and cuts inference costs by 30%–50%+ while maintaining response quality.
+**Amazon Bedrock Intelligent Prompt Routing** evaluates the complexity of each incoming prompt in real time and automatically routes simple requests to the smaller, faster, cheaper model (**Claude Haiku 4.5**) and complex requests to the frontier model (**Claude Sonnet 4.6**) within the same model family—all behind a single unified Prompt Router ARN. It requires zero custom classifier training or application routing logic and cuts inference costs by 30%–50%+ while maintaining response quality.
 
 #### Distractor Analysis
 - **Why A is incorrect:** Amazon Bedrock Guardrails evaluate safety, PII, and denied topics to block or mask content; they cannot return HTTP 302 redirects or act as a dynamic cost-routing proxy between models.
 - **Why B is incorrect:** `performanceConfig={"latency": "optimized"}` optimizes hardware execution and Inter-Token Latency (ITL) for the specified model, but it still invokes the exact same model at standard (or latency-optimized) token rates and does not route to a cheaper model.
-- **Why C is incorrect:** Cross-Region Inference (CRIS) routes requests across regions for capacity and quota elasticity using the **same model** (`Claude 3.5 Sonnet`), billed at the calling region's standard On-Demand rate. There is no "spot token pricing" in Bedrock CRIS.
+- **Why C is incorrect:** Cross-Region Inference (CRIS) routes requests across regions for capacity and quota elasticity using the **same model** (`Claude Sonnet 4.6`), billed at the calling region's standard On-Demand rate. There is no "spot token pricing" in Bedrock CRIS.
 </details>
 
 ---
@@ -182,13 +182,13 @@ The team has 15,000 historical contract snippets stored in Amazon S3, complete w
 ---
 
 ### Question 7
-An enterprise RAG pipeline queries an Amazon OpenSearch Serverless vector index with `top_k=30`, returning thirty 600-token document chunks (18,000 tokens of context) on every user query, and passes all 30 chunks to Anthropic Claude 3.5 Sonnet. An audit shows that on 92% of queries, the entire answer is contained within just 3 of those 30 chunks, while the remaining 27 chunks add irrelevant noise ("lost in the middle" phenomenon) and account for `$42,000/month` in unnecessary Bedrock input token charges. However, simply lowering OpenSearch vector search from `top_k=30` to `top_k=3` causes retrieval recall to drop by 22% because bi-encoder vector embeddings occasionally rank the best chunk at position 8 or 12.
+An enterprise RAG pipeline queries an Amazon OpenSearch Serverless vector index with `top_k=30`, returning thirty 600-token document chunks (18,000 tokens of context) on every user query, and passes all 30 chunks to Anthropic Claude Sonnet 4.6. An audit shows that on 92% of queries, the entire answer is contained within just 3 of those 30 chunks, while the remaining 27 chunks add irrelevant noise ("lost in the middle" phenomenon) and account for `$42,000/month` in unnecessary Bedrock input token charges. However, simply lowering OpenSearch vector search from `top_k=30` to `top_k=3` causes retrieval recall to drop by 22% because bi-encoder vector embeddings occasionally rank the best chunk at position 8 or 12.
 
-Which architectural change preserves the high retrieval recall of `top_k=30` while cutting Claude 3.5 Sonnet context token costs by ~85%?
+Which architectural change preserves the high retrieval recall of `top_k=30` while cutting Claude Sonnet 4.6 context token costs by ~85%?
 
-- **A.** Insert a cross-encoder reranking stage using the **Amazon Bedrock Rerank API** (`Cohere Rerank 3.5` or `Amazon Rerank 1.0`) to score the 30 retrieved OpenSearch chunks against the user query and pass only the top 4 highest-scoring chunks (2,400 tokens) to Claude 3.5 Sonnet.
+- **A.** Insert a cross-encoder reranking stage using the **Amazon Bedrock Rerank API** (`Cohere Rerank 3.5` or `Amazon Rerank 1.0`) to score the 30 retrieved OpenSearch chunks against the user query and pass only the top 4 highest-scoring chunks (2,400 tokens) to Claude Sonnet 4.6.
 - **B.** Change the OpenSearch Serverless vector index distance metric from Cosine Similarity to Euclidean ($L_2$) distance and reduce `top_k` to 3.
-- **C.** Pass all 30 retrieved chunks to Claude 3.5 Sonnet, but place a `{"cachePoint": {"type": "default"}}` marker at the end of the 30 dynamically retrieved chunks so every query gets a 90% cache read discount.
+- **C.** Pass all 30 retrieved chunks to Claude Sonnet 4.6, but place a `{"cachePoint": {"type": "default"}}` marker at the end of the 30 dynamically retrieved chunks so every query gets a 90% cache read discount.
 - **D.** Increase the chunk size during document ingestion from 600 tokens to 6,000 tokens and set `top_k=3`.
 
 <details>
@@ -213,8 +213,8 @@ A customer support chatbot allows users to engage in long troubleshooting sessio
 Which context management pattern maintains both recent conversational precision and long-range session memory while bounding input tokens to a predictable constant ceiling ($O(1)$ per turn)?
 
 - **A.** Configure DynamoDB Time-To-Live (TTL) to delete all conversation items older than 60 seconds so the history never exceeds 2 turns.
-- **B.** Implement a sliding window buffer that retains the most recent $K=6$ turns verbatim while asynchronously invoking a lightweight model (such as Amazon Nova Micro or Claude 3.5 Haiku) every 6 turns to fold older evicted turns into a rolling 300-token `<session_summary>` block injected into the prompt.
-- **C.** Encode the entire 50-turn JSON conversation history using `gzip` and Base64 before passing the compressed string inside the `user` message block to Claude 3.5 Sonnet.
+- **B.** Implement a sliding window buffer that retains the most recent $K=6$ turns verbatim while asynchronously invoking a lightweight model (such as Amazon Nova Micro or Claude Haiku 4.5) every 6 turns to fold older evicted turns into a rolling 300-token `<session_summary>` block injected into the prompt.
+- **C.** Encode the entire 50-turn JSON conversation history using `gzip` and Base64 before passing the compressed string inside the `user` message block to Claude Sonnet 4.6.
 - **D.** Set `inferenceConfig={"maxTokens": 100}` on the `Converse` API call so Bedrock automatically truncates the oldest input messages from the `messages` array when billing input tokens.
 
 <details>
@@ -223,7 +223,7 @@ Which context management pattern maintains both recent conversational precision 
 **Correct Answer: B**
 
 #### Explanation
-A **Hierarchical Rolling Summary + Sliding Window** memory architecture bounds input token consumption per turn to a fixed constant ($K$ verbatim recent turns + a compact 300-token rolling summary of turns $1 \dots T-K$). By using a low-cost model (Amazon Nova Micro or Claude 3.5 Haiku) asynchronously to update the summary as turns roll off the window, the assistant preserves critical entities mentioned in Turn 2 (such as account IDs, device serial numbers, or prior troubleshooting steps tried) while keeping verbatim fidelity for immediate follow-up questions in the last 6 turns.
+A **Hierarchical Rolling Summary + Sliding Window** memory architecture bounds input token consumption per turn to a fixed constant ($K$ verbatim recent turns + a compact 300-token rolling summary of turns $1 \dots T-K$). By using a low-cost model (Amazon Nova Micro or Claude Haiku 4.5) asynchronously to update the summary as turns roll off the window, the assistant preserves critical entities mentioned in Turn 2 (such as account IDs, device serial numbers, or prior troubleshooting steps tried) while keeping verbatim fidelity for immediate follow-up questions in the last 6 turns.
 
 #### Distractor Analysis
 - **Why A is incorrect:** Deleting history after 60 seconds causes the chatbot to suffer total amnesia mid-conversation if the user pauses for a minute to check their router or screen.
@@ -234,7 +234,7 @@ A **Hierarchical Rolling Summary + Sliding Window** memory architecture bounds i
 ---
 
 ### Question 9
-An enterprise insurance platform uses Anthropic Claude 3.5 Sonnet to extract structured claim attributes from scanned repair estimates and route them into a downstream ERP database. The downstream database only consumes a 12-field JSON object (~120 tokens). However, invocation logs show that Claude 3.5 Sonnet averages **1,150 output tokens per request** because it prefaces every response with a polite paragraph, outputs the JSON inside markdown blocks, and follows up with a 900-token bulleted explanation of how it interpreted each line item. Because output tokens cost `$15.00 / 1M` (5x the input token price), these superfluous 1,030 output tokens per call waste `$28,000/month` and add 8 seconds of latency.
+An enterprise insurance platform uses Anthropic Claude Sonnet 4.6 to extract structured claim attributes from scanned repair estimates and route them into a downstream ERP database. The downstream database only consumes a 12-field JSON object (~120 tokens). However, invocation logs show that Claude Sonnet 4.6 averages **1,150 output tokens per request** because it prefaces every response with a polite paragraph, outputs the JSON inside markdown blocks, and follows up with a 900-token bulleted explanation of how it interpreted each line item. Because output tokens cost `$15.00 / 1M` (5x the input token price), these superfluous 1,030 output tokens per call waste `$28,000/month` and add 8 seconds of latency.
 
 Which combination of techniques in the `Converse` API will deterministically restrict generation to the required 120-token JSON payload?
 
@@ -260,12 +260,12 @@ Forcing structured output via `toolConfig` with `toolChoice={"tool": {"name": "s
 ---
 
 ### Question 10
-A global retail company uses Anthropic Claude 3.5 Haiku on Amazon Bedrock for an interactive order-status chatbot. Each request has a 1,400-token static system prompt followed by `{"cachePoint": {"type": "default"}}` and a 60-token user query. Despite sending 200 requests per minute with an identical 1,400-token prefix, CloudWatch shows `CacheWriteInputTokenCount = 0` and `CacheReadInputTokenCount = 0` on every request, and all 1,460 input tokens are billed at the standard uncached input rate.
+A global retail company uses Anthropic Claude Haiku 4.5 on Amazon Bedrock for an interactive order-status chatbot. Each request has a 1,400-token static system prompt followed by `{"cachePoint": {"type": "default"}}` and a 60-token user query. Despite sending 200 requests per minute with an identical 1,400-token prefix, CloudWatch shows `CacheWriteInputTokenCount = 0` and `CacheReadInputTokenCount = 0` on every request, and all 1,460 input tokens are billed at the standard uncached input rate.
 
 Why is Amazon Bedrock Prompt Caching not activating for these requests?
 
-- **A.** Anthropic Claude 3.5 Haiku does not support Prompt Caching on Amazon Bedrock under any circumstances; only Claude 3 Opus supports `cachePoint`.
-- **B.** The static prefix before the `cachePoint` is only 1,400 tokens, which is below the **2,048-token minimum cacheable prefix requirement** for Anthropic Claude 3.5 Haiku.
+- **A.** Anthropic Claude Haiku 4.5 does not support Prompt Caching on Amazon Bedrock under any circumstances; only Claude Opus models support `cachePoint`.
+- **B.** The static prefix before the `cachePoint` is only 1,400 tokens, which is below the **4,096-token minimum cacheable prefix requirement** for Anthropic Claude Haiku 4.5.
 - **C.** Prompt Caching is only supported when calling the `InvokeModel` API with raw model-specific JSON bodies and is ignored by the unified `Converse` API.
 - **D.** The request rate of 200 requests per minute exceeds the 5-minute TTL window, causing the cache to evict before any read hit can occur.
 
@@ -275,10 +275,10 @@ Why is Amazon Bedrock Prompt Caching not activating for these requests?
 **Correct Answer: B**
 
 #### Explanation
-Every model supporting Amazon Bedrock Prompt Caching enforces a **minimum token threshold** per checkpoint before it will write or read from the prefix cache. While **Anthropic Claude 3.5 Sonnet, Claude 3 Opus, and Amazon Nova models require at least 1,024 tokens**, **Anthropic Claude 3.5 Haiku (and Claude 3 Haiku) requires a minimum of 2,048 tokens** preceding the `cachePoint`. When a prefix is shorter than the model's minimum threshold (1,400 tokens < 2,048 tokens), Bedrock silently ignores the `cachePoint` and processes the prompt as a standard uncached invocation (`CacheWriteInputTokenCount = 0`, `CacheReadInputTokenCount = 0`).
+Every model supporting Amazon Bedrock Prompt Caching enforces a **minimum token threshold** per checkpoint before it will write or read from the prefix cache. While **Anthropic Claude Sonnet 4.6 requires at least 1,024 tokens**, **Anthropic Claude Haiku 4.5 (and Claude Opus 4.6) requires a minimum of 4,096 tokens** preceding the `cachePoint`. When a prefix is shorter than the model's minimum threshold (1,400 tokens < 2,048 tokens), Bedrock silently ignores the `cachePoint` and processes the prompt as a standard uncached invocation (`CacheWriteInputTokenCount = 0`, `CacheReadInputTokenCount = 0`).
 
 #### Distractor Analysis
-- **Why A is incorrect:** Claude 3.5 Haiku fully supports Prompt Caching on Amazon Bedrock once the 2,048-token minimum prefix threshold is met.
+- **Why A is incorrect:** Claude Haiku 4.5 fully supports Prompt Caching on Amazon Bedrock once the 4,096-token minimum prefix threshold is met.
 - **Why C is incorrect:** The `Converse` and `ConverseStream` APIs natively support `cachePoint` blocks in `system`, `tools`, and `messages`.
 - **Why D is incorrect:** High request frequency (200 RPM) *improves* cache hit rates and continuously refreshes the 5-minute TTL on every hit.
 </details>
@@ -312,7 +312,7 @@ Because Prompt Caching hashes the **exact contiguous token prefix from token 0 u
 ---
 
 ### Question 12
-An enterprise software company is designing a dynamic code-review assistant in Python that passes 18 tool definitions in `toolConfig.tools` (totalling 3,800 tokens) followed by `{"cachePoint": {"type": "default"}}` to Anthropic Claude 3.5 Sonnet. The 18 tool specifications are loaded at runtime by iterating over a Python `set` of plugin classes across a fleet of 50 AWS Lambda execution environments. The team notices that while warm invocations within the *same* Lambda container achieve high `CacheReadInputTokenCount`, invocations routed to *newly initialized* Lambda containers frequently trigger a fresh `CacheWriteInputTokenCount` for the tool definitions even within the 5-minute TTL window.
+An enterprise software company is designing a dynamic code-review assistant in Python that passes 18 tool definitions in `toolConfig.tools` (totalling 3,800 tokens) followed by `{"cachePoint": {"type": "default"}}` to Anthropic Claude Sonnet 4.6. The 18 tool specifications are loaded at runtime by iterating over a Python `set` of plugin classes across a fleet of 50 AWS Lambda execution environments. The team notices that while warm invocations within the *same* Lambda container achieve high `CacheReadInputTokenCount`, invocations routed to *newly initialized* Lambda containers frequently trigger a fresh `CacheWriteInputTokenCount` for the tool definitions even within the 5-minute TTL window.
 
 What is the root cause of these unexpected cache writes across different Lambda containers, and how should it be resolved?
 
@@ -340,7 +340,7 @@ In Python 3.3+, hash randomization is enabled by default (`PYTHONHASHSEED=random
 ### Question 13 (Multiple Response — Choose TWO)
 A telecommunications provider is re-architecting its AI customer care platform on AWS to reduce its monthly Amazon Bedrock and vector database bill by 50% without degrading response accuracy. Currently:
 - The platform embeds every user query using Amazon Titan Text Embeddings V2 (`dimensions=1024`, `float32`) and stores 80 million vectors in an Amazon OpenSearch Serverless Vector Search collection, consuming 32 Search OCUs continuously to hold the uncompressed HNSW graph in RAM.
-- Every query invokes Anthropic Claude 3.5 Sonnet with a 6,000-token system prompt and 10 retrieved RAG chunks.
+- Every query invokes Anthropic Claude Sonnet 4.6 with a 6,000-token system prompt and 10 retrieved RAG chunks.
 
 Which **TWO** optimizations will directly reduce both the OpenSearch Serverless OCU memory footprint and the Bedrock per-invocation token cost? *(Choose TWO.)*
 
@@ -373,11 +373,11 @@ A media company runs a multi-agent content localization workflow on Amazon Bedro
 2. **Agent 2 (Cultural Nuance & Idiom Translator)**: Translates a 4,000-token investigative journalism piece while preserving complex legal disclaimers and literary idioms.
 3. **Nightly Archive Backfill**: Translates 500,000 legacy archive articles stored in Amazon S3 over a 2-week migration window with no real-time user waiting.
 
-Currently, all three workloads invoke **Anthropic Claude 3.5 Sonnet On-Demand**. Which **TWO** architectural changes follow the AWS Well-Architected Generative AI Lens to minimize cost without sacrificing quality? *(Choose TWO.)*
+Currently, all three workloads invoke **Anthropic Claude Sonnet 4.6 On-Demand**. Which **TWO** architectural changes follow the AWS Well-Architected Generative AI Lens to minimize cost without sacrificing quality? *(Choose TWO.)*
 
 - **A.** Migrate **Agent 2 (Cultural Nuance & Idiom Translator)** to **Amazon Titan Text Embeddings V2** to generate the translated localized articles at embedding token prices.
-- **B.** Migrate **Agent 1 (Language & Dialect Classifier)** from Claude 3.5 Sonnet to a compact, low-cost model such as **Amazon Nova Micro** or **Anthropic Claude 3.5 Haiku** with structured tool/JSON output constraints.
-- **C.** Purchase a 6-month commitment of 50 Model Units (MUs) of Provisioned Throughput on Anthropic Claude 3 Opus exclusively for the 2-week Nightly Archive Backfill.
+- **B.** Migrate **Agent 1 (Language & Dialect Classifier)** from Claude Sonnet 4.6 to a compact, low-cost model such as **Amazon Nova Micro** or **Anthropic Claude Haiku 4.5** with structured tool/JSON output constraints.
+- **C.** Purchase a 6-month commitment of 50 Model Units (MUs) of Provisioned Throughput on Anthropic Claude Opus 4.6 exclusively for the 2-week Nightly Archive Backfill.
 - **D.** Execute the **Nightly Archive Backfill** of 500,000 legacy S3 articles using **Amazon Bedrock Batch Inference** jobs (`CreateModelInvocationJob`) to receive a 50% token cost discount and avoid exhausting real-time On-Demand quotas.
 - **E.** Configure **Agent 1** to prepend 2,500 tokens of random padding characters to every 200-token summary so that it qualifies for the 1,024-token Prompt Caching minimum threshold.
 
@@ -387,12 +387,12 @@ Currently, all three workloads invoke **Anthropic Claude 3.5 Sonnet On-Demand**.
 **Correct Answers: B and D**
 
 #### Explanation
-- **Why B is correct:** **Right-sizing models per task (`GENAI-COST-01`)** dictates using a fast, ultra-low-cost model (**Amazon Nova Micro** or **Claude 3.5 Haiku**) for deterministic classification and routing tasks like Agent 1, reducing that step's cost by 80%–95% and cutting latency by 3x.
+- **Why B is correct:** **Right-sizing models per task (`GENAI-COST-01`)** dictates using a fast, ultra-low-cost model (**Amazon Nova Micro** or **Claude Haiku 4.5**) for deterministic classification and routing tasks like Agent 1, reducing that step's cost by 80%–95% and cutting latency by 3x.
 - **Why D is correct:** The 500,000-article archive migration is an offline bulk workload in S3 with no interactive user waiting—the textbook use case for **Amazon Bedrock Batch Inference** (50% cost discount + isolated batch capacity).
 
 #### Distractor Analysis
 - **Why A is incorrect:** **Amazon Titan Text Embeddings V2** is an embedding model that outputs numerical floating-point vectors (`float32`), not natural language text translations.
-- **Why C is incorrect:** Purchasing a **6-month commitment** of Provisioned Throughput on an ultra-expensive model (Claude 3 Opus) for a temporary **2-week** migration job leaves 5.5 months of stranded, unrecoverable commitment cost.
+- **Why C is incorrect:** Purchasing a **6-month commitment** of Provisioned Throughput on a large model (Claude Opus 4.6) for a temporary **2-week** migration job leaves 5.5 months of stranded, unrecoverable commitment cost.
 - **Why E is incorrect:** Prepending 2,500 tokens of useless padding to a dynamic 200-token input just to hit a cache threshold wastes tokens and lowers SNR, especially when the article summary itself is unique per article.
 </details>
 

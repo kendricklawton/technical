@@ -1,248 +1,431 @@
-# Domain 1 — Quiz 2: `kubeadm` Installation, Upgrades, HA Topologies & `etcd` Backup/Restore
+# Domain 1 — Quiz 2: kubeadm Installation, Upgrades, HA Topologies & etcd Backup/Restore
 
-Test your mastery of cluster installation, High Availability (HA) control plane design, `kubeadm` minor version upgrades, and `etcd` disaster recovery.
+**Exam:** Certified Kubernetes Administrator (CKA) — Kubernetes v1.37
+**Domain weight:** 25% (Cluster Architecture, Installation & Configuration)
+**Format:** 12 scenario questions · answers hidden · full distractor analysis
 
 ---
 
-### Question 1
-You are designing a High-Availability (HA) Kubernetes control plane using the **Stacked `etcd`** topology. Your organization wants to tolerate the simultaneous failure of **2 control plane nodes** without losing cluster write availability (`etcd` quorum). What is the **minimum** number of control plane nodes required?
+### Question 1: Sizing a stacked etcd control plane
 
-A. 3 nodes  
-B. 4 nodes  
-C. 5 nodes  
-D. 6 nodes
+You are designing a kubeadm control plane with the **stacked etcd** topology (each control plane node runs an etcd member). The availability requirement says the cluster must keep accepting writes — etcd must keep quorum — if **any two** control plane nodes fail at the same time. Hardware is expensive, so the node count must be as small as possible.
+
+**What is the minimum number of control plane nodes that meets the requirement?**
+
+- **A.** Three nodes — quorum is 2, so after two failures the remaining member can still serve writes
+- **B.** Four nodes — quorum is 2 with one spare member, so two simultaneous failures are tolerated
+- **C.** Five nodes — quorum is 3, so the three survivors of a two-node failure still form a majority
+- **D.** Six nodes — an even member count is needed so Raft leader elections can never end in a tie
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: C**
 
-**Explanation:**  
-`etcd` uses the Raft consensus algorithm, which requires a quorum of $\lfloor N/2 \rfloor + 1$ members.  
-- With **3 nodes**, quorum is $\lfloor 3/2 \rfloor + 1 = 2$ (tolerates $3 - 2 = 1$ node failure).  
-- With **4 nodes**, quorum is $\lfloor 4/2 \rfloor + 1 = 3$ (still tolerates only $4 - 3 = 1$ node failure!).  
-- With **5 nodes**, quorum is $\lfloor 5/2 \rfloor + 1 = 3$ (tolerates $5 - 3 = 2$ simultaneous node failures).
+#### Explanation
+What does Raft need to commit a write? A majority: quorum = ⌊N/2⌋ + 1, so fault tolerance = N − quorum.
+
+| Members | Quorum | Failures tolerated |
+| :---: | :---: | :---: |
+| 3 | 2 | 1 |
+| 4 | 3 | 1 |
+| 5 | 3 | **2** |
+| 6 | 4 | 2 |
+
+Five is the smallest member count that survives two simultaneous failures.
+
+#### Distractor Analysis
+- **Why A is incorrect**: After two failures only one of three members remains, which is below the quorum of 2, so etcd stops accepting writes.
+- **Why B is incorrect**: The quorum of a four-member cluster is 3, not 2; it tolerates only one failure — the same as three members, at higher cost.
+- **Why D is incorrect**: Raft avoids ties through randomized election timeouts, not even counts; six members tolerate two failures but use one more node than five.
 </details>
 
 ---
 
-### Question 2
-A cluster is currently running Kubernetes `v1.29.4`. Management asks you to upgrade the cluster to `v1.31.2` using `kubeadm`. According to the official Kubernetes Version Skew and Upgrade Policy, what is the supported procedure?
+### Question 2: Package repository for a minor upgrade
 
-A. Run `kubeadm upgrade apply v1.31.2` directly on the control plane node, then upgrade the worker nodes directly to `v1.31.2`.  
-B. Upgrade the worker nodes to `v1.31.2` first, then upgrade the control plane node to `v1.31.2`.  
-C. Perform two sequential minor version upgrades: first upgrade the control plane and worker nodes from `v1.29.x` to `v1.30.x`, and then upgrade from `v1.30.x` to `v1.31.2`.  
-D. Backup `etcd`, run `kubeadm reset`, and initialize a fresh `v1.31.2` cluster.
+Every node in a kubeadm cluster currently runs the previous minor release, and the target is v1.37.2. On `cp-01`, `sudo apt-get update && apt-cache madison kubeadm` lists only builds of the old minor. The repository file `/etc/apt/sources.list.d/kubernetes.list` contains:
 
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-**Explanation:**  
-`kubeadm` and the Kubernetes Version Skew Policy **do not support skipping minor versions** during an in-place upgrade. You must upgrade one minor release at a time (`1.29` $\to$ `1.30` $\to$ `1.31`), always upgrading the Control Plane node(s) before the Worker nodes.
-</details>
-
----
-
-### Question 3
-During a `kubeadm` cluster upgrade from `v1.31.0` to `v1.31.1`, you have already upgraded the control plane node (`cp-01`). You are now logged into a worker node (`worker-02`) after draining it and upgrading the `kubeadm` package to `1.31.1-1.1`. Which `kubeadm` command should you run on `worker-02` before upgrading the `kubelet` package?
-
-A. `sudo kubeadm upgrade apply v1.31.1`  
-B. `sudo kubeadm upgrade node`  
-C. `sudo kubeadm upgrade plan`  
-D. `sudo kubeadm init phase kubelet-start`
-
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-**Explanation:**  
-- `kubeadm upgrade apply <version>` is run **only once** on the primary control plane node.
-- On all **worker nodes** (and secondary control plane nodes), you run `sudo kubeadm upgrade node`, which fetches the updated `kubelet` `ConfigMap` from `kube-apiserver` and updates the local `/var/lib/kubelet/config.yaml` file.
-</details>
-
----
-
-### Question 4
-You need to join a new worker node (`worker-03`) to an existing `kubeadm` cluster that was initialized 3 months ago. The original `kubeadm init` output was lost, and the initial bootstrap token has expired (default TTL is 24 hours). Which single command on the control plane node generates a new valid token and outputs the complete `kubeadm join` command including the `--discovery-token-ca-cert-hash`?
-
-A. `kubeadm token generate --with-ca-hash`  
-B. `kubeadm token create --print-join-command`  
-C. `kubeadm init phase bootstrap-token`  
-D. `kubectl create token default --duration=24h`
-
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-**Explanation:**  
-`kubeadm token create --print-join-command` creates a new 24-hour bootstrap token in the `kube-system` namespace, calculates the SHA-256 hash of `/etc/kubernetes/pki/ca.crt`, and prints the exact ready-to-run `kubeadm join <api-endpoint> --token <token> --discovery-token-ca-cert-hash sha256:<hash>` command.
-</details>
-
----
-
-### Question 5
-You are taking a snapshot backup of a `kubeadm`-managed stacked `etcd` instance from the control plane node. Which combination of flags is required for `ETCDCTL_API=3 etcdctl snapshot save /backup/etcd.db` to authenticate properly?
-
-A. `--endpoints=http://127.0.0.1:2380 --cacert=/etc/kubernetes/pki/ca.crt`  
-B. `--endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key`  
-C. `--endpoints=https://127.0.0.1:6443 --kubeconfig=/etc/kubernetes/admin.conf`  
-D. `--data-dir=/var/lib/etcd`
-
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-**Explanation:**  
-- `etcd` listens for client connections over HTTPS on port `2379` (`2380` is for peer-to-peer Raft traffic).
-- `etcd` uses its own dedicated CA (`/etc/kubernetes/pki/etcd/ca.crt`) and accepts client connections authenticated with `/etc/kubernetes/pki/etcd/server.crt` (or `healthcheck-client.crt`) and its corresponding private key.
-</details>
-
----
-
-### Question 6
-You are restoring an `etcd` snapshot `/backup/snapshot.db` on a single-node `kubeadm` control plane. After running:
-```bash
-ETCDCTL_API=3 sudo etcdctl snapshot restore /backup/snapshot.db --data-dir=/var/lib/etcd-from-backup
+```text
+deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.36/deb/ /
 ```
-What must you do next so the cluster uses the restored data?
 
-A. Run `systemctl restart etcd`.  
-B. Copy `/var/lib/etcd-from-backup/*` into `/etc/kubernetes/pki/etcd/`.  
-C. Edit `/etc/kubernetes/manifests/etcd.yaml` and update the `etcd-data` volume's `hostPath.path` from `/var/lib/etcd` to `/var/lib/etcd-from-backup`.  
-D. Run `kubeadm init phase etcd local`.
+**What must you do so that the v1.37.2 kubeadm package can be installed from the official community repository?**
 
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-**Explanation:**  
-On a `kubeadm` cluster, `etcd` runs as a Static Pod defined in `/etc/kubernetes/manifests/etcd.yaml`. Internally, the `etcd` container mounts the `etcd-data` volume at `/var/lib/etcd` inside the container, mapped from `volumes[].hostPath.path` on the host. Updating `volumes[].hostPath.path` to `/var/lib/etcd-from-backup` causes `kubelet` to automatically recreate the `etcd` Static Pod mounting the newly restored data directory.
-</details>
-
----
-
-### Question 7
-Why do we run `sudo apt-mark hold kubeadm kubelet kubectl` after installing or upgrading Kubernetes packages on Debian/Ubuntu nodes?
-
-A. To prevent `kubelet` from restarting automatically when a node reboots.  
-B. To lock the container images in `containerd` so garbage collection does not delete them.  
-C. To prevent unattended OS `apt-get upgrade` operations from accidentally upgrading Kubernetes binaries out of order or violating version skew policies.  
-D. To pin the Linux kernel version.
+- **A.** Edit that line so its path ends in `/v1.37/deb/`, run `apt-get update`, and then install `kubeadm=1.37.2-1.1`
+- **B.** Replace the URL with `https://pkgs.k8s.io/core:/stable/deb/ /`, a channel that always tracks the newest minor
+- **C.** Run `apt-mark unhold kubeadm` first, because held packages are hidden from the `apt-cache madison` listing
+- **D.** Run `kubeadm upgrade plan v1.37.2`, which downloads the target kubeadm binary from `dl.k8s.io` for you
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-**Explanation:**  
-Kubernetes requires a strict, orchestrated upgrade sequence (`kubeadm` $\to$ `kubeadm upgrade apply/node` $\to$ `kubelet` & `kubectl`). If a standard `apt-get upgrade` upgraded `kubelet` on a worker node to a version newer than `kube-apiserver`, it would violate the Kubernetes Version Skew Policy and risk breaking the cluster.
-</details>
-
----
-
-### Question 8
-When draining a node for maintenance or a `kubeadm` upgrade using `kubectl drain worker-01`, the command fails with two errors:
-1. `cannot delete DaemonSet-managed Pods (use --ignore-daemonsets to ignore)`
-2. `cannot delete Pods with local storage (use --delete-emptydir-data to override)`
-
-Why does `kubectl drain` require `--ignore-daemonsets` on almost every Kubernetes node?
-
-A. DaemonSet Pods store `etcd` data on worker nodes.  
-B. If `kubectl drain` evicted a DaemonSet Pod (like `kube-proxy` or `calico-node`), the DaemonSet controller would immediately recreate a replacement Pod on the same node (since DaemonSets tolerate `node.kubernetes.io/unschedulable`), causing an infinite drain loop.  
-C. DaemonSets cannot be terminated by `kubelet`.  
-D. `--ignore-daemonsets` migrates DaemonSet Pods to the control plane node.
-
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-**Explanation:**  
-DaemonSet Pods are designed to run on every node (including cordoned/`unschedulable` nodes) to provide node-critical services like CNI networking (`calico-node`, `cilium`) and `kube-proxy`. Therefore, `kubectl drain` must ignore DaemonSet pods via `--ignore-daemonsets`.
-</details>
-
----
-
-### Question 9
-Compare the **Stacked `etcd`** HA topology with the **External `etcd`** HA topology. Which statement is TRUE?
-
-A. Stacked `etcd` requires a minimum of 6 hosts (3 control plane + 3 etcd), whereas External `etcd` requires only 3 hosts.  
-B. External `etcd` decouples the control plane and datastore failure domains so losing a control plane instance does not impact `etcd` quorum, but it requires twice as many hosts (minimum 6 hosts: 3 control plane + 3 dedicated `etcd` hosts).  
-C. `kubeadm` does not support External `etcd` clusters.  
-D. Stacked `etcd` stores data in memory only.
-
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-**Explanation:**  
-- **Stacked `etcd`:** Minimum **3 hosts** (each runs `kube-apiserver`, `kube-controller-manager`, `kube-scheduler`, and `etcd`). Simpler to manage, but a single host failure impacts both compute control plane capacity and an `etcd` quorum member.
-- **External `etcd`:** Minimum **6 hosts** (3 control plane nodes + 3 dedicated `etcd` nodes). Provides higher fault isolation because control plane failures and `etcd` member failures are completely decoupled.
-</details>
-
----
-
-### Question 10
-During the CKA exam, a task instructs you: *"Upgrade the control plane node `cluster1-cp1` from `v1.31.0` to `v1.31.2`, but **do NOT upgrade `etcd`**."* Which command satisfies this requirement?
-
-A. `sudo kubeadm upgrade apply v1.31.2 --etcd-upgrade=false`  
-B. `sudo kubeadm upgrade node --skip-etcd`  
-C. Move `/etc/kubernetes/manifests/etcd.yaml` to `/tmp` before running `kubeadm upgrade apply v1.31.2`.  
-D. `sudo kubeadm upgrade apply v1.31.2 --ignore-preflight-errors=etcd`
-
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: A**
 
-**Explanation:**  
-Both `kubeadm upgrade apply` and `kubeadm upgrade node` accept the flag `--etcd-upgrade=false` (default is `true`), which upgrades the Kubernetes control plane components (`kube-apiserver`, `kube-controller-manager`, `kube-scheduler`) while leaving the `etcd` Static Pod at its current version.
+#### Explanation
+Why can't apt see the new version? Each `pkgs.k8s.io` repository contains **exactly one minor version**, encoded in the path. Moving to the next minor therefore requires pointing the repository line at the new minor's path (the same signing key is used for every minor, so the keyring can stay):
+
+```bash
+sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update && apt-cache madison kubeadm   # now lists 1.37.x builds
+sudo apt-mark unhold kubeadm && sudo apt-get install -y kubeadm=1.37.2-1.1 && sudo apt-mark hold kubeadm
+```
+
+#### Distractor Analysis
+- **Why B is incorrect**: There is no version-less "latest" channel on `pkgs.k8s.io`; every repository path includes a minor version, so that URL returns errors.
+- **Why C is incorrect**: `apt-mark hold` only blocks upgrades; held packages still appear in `apt-cache madison`. Unholding is needed for the install, but not for visibility.
+- **Why D is incorrect**: `kubeadm upgrade plan` only reports available versions and component upgrades; it never downloads or replaces the kubeadm binary.
 </details>
 
 ---
 
-### Question 11
-Before running `kubeadm init` on a newly provisioned Ubuntu Linux server, you verify that `br_netfilter` is loaded, `swap` is disabled, and `containerd` is running. However, `kubeadm init` preflight checks fail with:
-`[ERROR FileContent--proc-sys-net-ipv4-ip_forward]: /proc/sys/net/ipv4/ip_forward contents are not set to 1`
-How do you fix this so that it persists across node reboots?
+### Question 3: Upgrading the second control plane node
 
-A. Run `iptables -P FORWARD ACCEPT`  
-B. Set `net.ipv4.ip_forward = 1` in `/etc/sysctl.d/k8s.conf` and run `sudo sysctl --system`  
-C. Add `--ip-forward=true` to `/var/lib/kubelet/config.yaml`  
-D. Restart `systemd-networkd`
+`cp-01` has finished `sudo kubeadm upgrade apply v1.37.2`. You are now on `cp-02`, the second node of a stacked-etcd HA control plane, and you have already upgraded its kubeadm package to `1.37.2-1.1`.
+
+**Which command upgrades `cp-02`'s control plane components while preserving the cluster's stored kubeadm configuration and without repeating cluster-wide upgrade phases?**
+
+- **A.** `sudo kubeadm upgrade apply v1.37.2`, repeating the first node's command so `cp-02` receives identical manifests
+- **B.** `sudo kubeadm init phase control-plane all`, regenerating the static Pod manifests from the new binary's defaults
+- **C.** Upgrade and restart the kubelet first; the new kubelet version rewrites the static Pod manifests on its own
+- **D.** `sudo kubeadm upgrade node`, which upgrades this node's static Pods and kubelet configuration from cluster state
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: D**
 
-**Explanation:**  
-Linux kernel IPv4 packet forwarding (`/proc/sys/net/ipv4/ip_forward = 1`) is required for Pod-to-Pod and Service routing. Writing `net.ipv4.ip_forward = 1` to `/etc/sysctl.d/k8s.conf` and running `sudo sysctl --system` applies it immediately and persists it across reboots (unlike `echo 1 > /proc/sys/net/ipv4/ip_forward`, which is lost on reboot).
+#### Explanation
+Which steps are cluster-wide and which are per node? `kubeadm upgrade apply` runs **once**: it upgrades the first control plane node and performs cluster-wide work (uploading the new configuration, upgrading CoreDNS and kube-proxy, updating RBAC). Every other node — additional control plane nodes and workers — runs `kubeadm upgrade node`, which reads the `kubeadm-config` and `kubelet-config` ConfigMaps, rewrites this node's static Pod manifests (including its stacked etcd member), renews its certificates, and updates `/var/lib/kubelet/config.yaml`. After that: drain, upgrade kubelet/kubectl, restart the kubelet, uncordon.
+
+#### Distractor Analysis
+- **Why A is incorrect**: It re-executes the cluster-wide phases (addon upgrades and configuration upload) from a second node, which the documented procedure reserves for the first control plane node only.
+- **Why B is incorrect**: Without the cluster's stored configuration it renders default manifests, dropping customizations such as `certSANs` and extra arguments, and it does not touch etcd or the kubelet configuration.
+- **Why C is incorrect**: The kubelet only runs whatever manifests exist in `/etc/kubernetes/manifests`; it never generates or upgrades them.
 </details>
 
 ---
 
-### Question 12
-You suspect that the TLS certificates on an older `kubeadm` control plane node are close to expiring or have already expired. Which two `kubeadm` commands allow you to inspect the expiration dates of all PKI certificates in `/etc/kubernetes/pki/` and renew them all at once?
+### Question 4: Joining a worker after the bootstrap token expired
 
-A. `kubeadm certs list` and `kubeadm certs regenerate`  
-B. `kubeadm certs check-expiration` and `kubeadm certs renew all`  
-C. `kubeadm alpha certs check` and `kubeadm init phase certs all`  
-D. `kubectl get csr` and `kubectl certificate approve --all`
+`worker-04` must join a kubeadm cluster that was initialized three months ago. The original `kubeadm init` output is gone, and `kubeadm token list` on `cp-01` prints nothing because the default 24-hour bootstrap token expired long ago.
+
+**Which approach produces a working `kubeadm join` command with the LEAST manual assembly?**
+
+- **A.** Run `kubeadm token generate` on `cp-01` and combine its output with a `sha256:` hash of `/etc/kubernetes/pki/ca.crt`
+- **B.** Run `kubeadm token create --print-join-command` on `cp-01` and execute the printed command on `worker-04`
+- **C.** Run `kubectl create token default -n kube-system --duration=24h` and pass that JWT to `kubeadm join --token`
+- **D.** Reuse the old join command with `--discovery-token-unsafe-skip-ca-verification` so the token check is skipped
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: B**
 
-**Explanation:**  
-- `sudo kubeadm certs check-expiration` displays the residual validity time of all control plane certificates and CAs in `/etc/kubernetes/pki/`.
-- `sudo kubeadm certs renew all` renews all control plane certificates signed by the existing CA for another 1 year (after which you should restart the control plane Static Pods so they reload the new certs).
+#### Explanation
+What does a join actually need? A **bootstrap token stored in the cluster** (a `bootstrap.kubernetes.io/token` Secret named `bootstrap-token-<id>` in `kube-system`) plus the CA public-key hash for discovery pinning. `kubeadm token create --print-join-command` creates the token (24-hour TTL by default), computes the hash of `/etc/kubernetes/pki/ca.crt`, and prints the complete line:
+
+```text
+kubeadm join k8s-api.lab.internal:6443 --token 9a08jv.c0izixklcxtmnze7 --discovery-token-ca-cert-hash sha256:7c2e69131a36ae2a042a339b33381c6d0d43887e2de83720eff5359e26aec866
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: `kubeadm token generate` only prints a random string locally; nothing is stored in `kube-system`, so the API server rejects it during TLS bootstrap.
+- **Why C is incorrect**: That is a ServiceAccount JWT, not a bootstrap token in `<6 chars>.<16 chars>` format; kubeadm rejects it.
+- **Why D is incorrect**: That flag only disables CA pinning during discovery; the expired token has already been deleted by the token cleaner, so authentication still fails (and security is weakened).
 </details>
+
+---
+
+### Question 5: Taking an etcd snapshot on a kubeadm control plane
+
+A nightly job on `cp-01` must back up the stacked etcd member to `/opt/backup/etcd-nightly.db` with `etcdctl snapshot save`. The etcd static Pod manifest contains `--listen-client-urls=https://127.0.0.1:2379,https://10.116.0.5:2379`, `--client-cert-auth=true`, `--trusted-ca-file=/etc/kubernetes/pki/etcd/ca.crt`, and `--cert-file=/etc/kubernetes/pki/etcd/server.crt`.
+
+**Which flag set lets the snapshot succeed?**
+
+- **A.** `--endpoints=https://127.0.0.1:2380 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/peer.crt --key=/etc/kubernetes/pki/etcd/peer.key`
+- **B.** `--endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/ca.crt --cert=/etc/kubernetes/pki/apiserver-etcd-client.crt --key=/etc/kubernetes/pki/apiserver-etcd-client.key`
+- **C.** `--endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/apiserver.crt --key=/etc/kubernetes/pki/apiserver.key`
+- **D.** `--endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+Three things must line up: the **client port** (2379), a CA that verifies etcd's serving certificate (**the etcd CA**), and a client certificate **signed by the etcd CA** (required by `--client-cert-auth=true`). kubeadm's `etcd/server.crt` carries both server and client usages, so it works as the client identity (as would `etcd/healthcheck-client.crt`).
+
+```bash
+etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key \
+  snapshot save /opt/backup/etcd-nightly.db
+etcdutl snapshot status /opt/backup/etcd-nightly.db -w table
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: Port 2380 is the peer (Raft replication) listener; it does not serve the client gRPC API that `snapshot save` calls.
+- **Why B is incorrect**: The client certificate is valid, but `--cacert` points at the cluster CA, which cannot verify etcd's serving certificate, so the TLS handshake fails.
+- **Why C is incorrect**: `apiserver.crt` is signed by the cluster CA, not the etcd CA, so etcd rejects it as an untrusted client certificate.
+</details>
+
+---
+
+### Question 6: Restoring etcd from a snapshot
+
+`cp-01` is the only control plane node. You must roll the cluster back to `/opt/backup/etcd-pre-change.db`, already verified with `etcdutl snapshot status`. The etcd manifest runs etcd with `--data-dir=/var/lib/etcd` and mounts the `etcd-data` volume (`hostPath: /var/lib/etcd`) at `/var/lib/etcd` inside the container.
+
+**Which sequence brings the cluster back with the snapshot's data?**
+
+- **A.** `etcdutl snapshot restore /opt/backup/etcd-pre-change.db --data-dir /var/lib/etcd-restore`, then point the `etcd-data` hostPath in `etcd.yaml` to `/var/lib/etcd-restore`
+- **B.** `etcdutl snapshot restore /opt/backup/etcd-pre-change.db --data-dir /var/lib/etcd` while etcd runs, then wait for the kubelet to restart the etcd Pod
+- **C.** `etcdutl snapshot restore /opt/backup/etcd-pre-change.db --data-dir /var/lib/etcd-restore`, then run `systemctl restart etcd` to load the new directory
+- **D.** `etcdutl snapshot restore /opt/backup/etcd-pre-change.db --data-dir /var/lib/etcd-restore`, then change only the container's `--data-dir` flag to match
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Restore is an **offline** operation performed by `etcdutl` (the restore subcommand was removed from `etcdctl` in etcd 3.6); it writes a brand-new data directory. How does the running etcd learn about it? Through the static Pod manifest: changing the host side of the `etcd-data` volume makes the kubelet recreate the etcd Pod, which still sees the data at `/var/lib/etcd` inside the container, so `--data-dir` stays unchanged.
+
+```bash
+etcdutl snapshot restore /opt/backup/etcd-pre-change.db --data-dir /var/lib/etcd-restore
+sudo sed -i 's#path: /var/lib/etcd$#path: /var/lib/etcd-restore#' /etc/kubernetes/manifests/etcd.yaml
+crictl ps --name etcd    # new container; then: kubectl get pods -A
+```
+(On multi-node control planes, stop every kube-apiserver before restoring and restore every member.)
+
+#### Distractor Analysis
+- **Why B is incorrect**: `etcdutl snapshot restore` refuses to write into an existing data directory, and overwriting a live member's files would corrupt it anyway.
+- **Why C is incorrect**: kubeadm runs etcd as a static Pod, not a systemd unit, so there is no `etcd.service`; nothing points etcd at the new directory either.
+- **Why D is incorrect**: `/var/lib/etcd-restore` is not mounted into the container, so etcd starts a brand-new empty member in the container's writable layer — the cluster comes back empty.
+</details>
+
+---
+
+### Question 7: Worker node upgrade order
+
+The control plane already runs v1.37.2. Worker `worker-01` still runs kubeadm, kubelet, and kubectl `1.37.1`. You must upgrade it following the documented kubeadm procedure, keeping workloads off the node while the kubelet is replaced.
+
+**Which sequence is correct?**
+
+- **A.** Drain → upgrade kubeadm, kubelet, and kubectl → restart the kubelet → `kubeadm upgrade node` → uncordon
+- **B.** Drain → `kubeadm upgrade node` with the old kubeadm → upgrade all three packages → restart the kubelet → uncordon
+- **C.** Upgrade kubeadm → `kubeadm upgrade node` → drain → upgrade kubelet and kubectl → restart the kubelet → uncordon
+- **D.** Upgrade kubeadm → `kubeadm upgrade node` → cordon → upgrade kubelet and kubectl → restart the kubelet → uncordon
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: C**
+
+#### Explanation
+What does each step depend on? `kubeadm upgrade node` must be run by the **new** kubeadm, because it writes the kubelet configuration for the target version. The node is then drained so workloads are evicted, and only then is the kubelet binary replaced and restarted so it starts with both the new binary and the new configuration:
+
+```bash
+sudo apt-get install -y kubeadm=1.37.2-1.1 && sudo kubeadm upgrade node
+kubectl drain worker-01 --ignore-daemonsets --delete-emptydir-data     # from a control plane node
+sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
+sudo systemctl daemon-reload && sudo systemctl restart kubelet
+kubectl uncordon worker-01
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: The kubelet restarts before `kubeadm upgrade node` writes the new `/var/lib/kubelet/config.yaml`, so it runs the new binary with the old configuration until yet another restart.
+- **Why B is incorrect**: Running `kubeadm upgrade node` with the old binary performs the old version's logic; the per-node upgrade must be done by the target-version kubeadm.
+- **Why D is incorrect**: Cordoning only blocks new scheduling; existing Pods stay on the node while the kubelet is replaced, violating the requirement to keep workloads off it.
+</details>
+
+---
+
+### Question 8: Preflight failure on a fresh node
+
+On a fresh Ubuntu 24.04 Droplet with containerd already running, `sudo kubeadm init` stops at preflight:
+
+```text
+[ERROR FileContent--proc-sys-net-ipv4-ip_forward]: /proc/sys/net/ipv4/ip_forward contents are not set to 1
+```
+
+**Which fix lets `kubeadm init` pass and keeps forwarding enabled after every reboot?**
+
+- **A.** Run `iptables -P FORWARD ACCEPT`, which allows the kernel to route packets between interfaces, then re-run `kubeadm init`
+- **B.** Add `net.ipv4.ip_forward = 1` to `/etc/sysctl.d/k8s.conf`, run `sudo sysctl --system`, then re-run `kubeadm init`
+- **C.** Run `sudo sysctl -w net.ipv4.ip_forward=1`, which also writes the value to `/etc/sysctl.conf`, then re-run `kubeadm init`
+- **D.** Load `br_netfilter` and list it in `/etc/modules-load.d/k8s.conf`, which turns on IPv4 forwarding at boot time
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+Which mechanism is both immediate *and* persistent? Files under `/etc/sysctl.d/` are applied at every boot by `systemd-sysctl`, and `sysctl --system` applies them right now, so the preflight check sees `1` and the value survives reboots. Kernel IPv4 forwarding is required for routing Pod and Service traffic between interfaces.
+
+```bash
+cat /proc/sys/net/ipv4/ip_forward   # 1
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: That changes the netfilter FORWARD chain policy; it does not enable kernel forwarding, so `/proc/sys/net/ipv4/ip_forward` stays `0`.
+- **Why C is incorrect**: `sysctl -w` changes only the running kernel; nothing is written to disk, so forwarding is disabled again after a reboot.
+- **Why D is incorrect**: `br_netfilter` lets iptables see bridged traffic; it does not set `net.ipv4.ip_forward`, so the preflight error remains.
+</details>
+
+---
+
+### Question 9: Choosing an HA etcd topology
+
+A regulated platform requires that the failure of any single control plane host must **not** remove an etcd member — the API server tier and the datastore must be separate failure domains. You must follow kubeadm's HA guidance and use the fewest hosts that satisfy the requirement.
+
+**Which topology and host count meet the requirement?**
+
+- **A.** External etcd: three control plane hosts plus three dedicated etcd hosts, for six hosts in total
+- **B.** Stacked etcd on three hosts, because each etcd member is isolated inside its own static Pod
+- **C.** External etcd: three control plane hosts plus two dedicated etcd hosts, for five hosts in total
+- **D.** Stacked etcd on five hosts, because the larger quorum isolates etcd from control plane failures
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Where does each etcd member physically run? In a **stacked** topology every control plane host also hosts an etcd member, so losing the host always loses a member. Only the **external** topology separates the failure domains, and kubeadm's HA guidance calls for at least three control plane hosts and three etcd hosts (three members keep quorum through one failure).
+
+#### Distractor Analysis
+- **Why B is incorrect**: A static Pod shares the host with the API server; when the host fails, its etcd member fails with it.
+- **Why C is incorrect**: A two-member etcd cluster has a quorum of 2, so losing either etcd host stops all writes — it is less available than a single member.
+- **Why D is incorrect**: More stacked members improve fault tolerance, but every control plane host failure still removes an etcd member, which the requirement forbids.
+</details>
+
+---
+
+### Question 10: Adding a control plane node the next day
+
+Yesterday `cp-01` was initialized with `kubeadm init --control-plane-endpoint k8s-api.lab.internal:6443 --upload-certs`. Today, the saved control-plane join command fails on `cp-03` in the `download-certs` phase:
+
+```text
+error downloading the secret: Secret "kubeadm-certs" was not found in the "kube-system" Namespace
+```
+
+**Which recovery completes the join of `cp-03` with the LEAST manual certificate handling?**
+
+- **A.** Copy `/etc/kubernetes/pki/ca.crt` to `cp-03` and rerun the join with `--discovery-token-unsafe-skip-ca-verification`
+- **B.** Run `kubeadm certs renew all` on `cp-01`, which recreates the `kubeadm-certs` Secret and prints a new certificate key
+- **C.** Rerun the join on `cp-03` without `--certificate-key`; kubeadm then generates the shared CA and keys locally
+- **D.** On `cp-01` run `kubeadm init phase upload-certs --upload-certs`, then join with the new `--certificate-key` and token
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+Why did yesterday's command stop working? `--upload-certs` encrypts the shared CA, service-account, front-proxy, and etcd CA keys into the `kubeadm-certs` Secret, which is deleted after **two hours**; the certificate key only decrypts that Secret. Re-uploading creates a new Secret and prints a new key. The bootstrap token (24-hour TTL) has also expired, so print a fresh join line:
+
+```bash
+sudo kubeadm init phase upload-certs --upload-certs        # prints the new certificate key
+sudo kubeadm token create --print-join-command             # then append on cp-03:
+#   --control-plane --certificate-key <printed key>
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: CA pinning is not what failed — the shared private keys are missing — and skipping verification only weakens discovery security.
+- **Why B is incorrect**: `kubeadm certs renew` re-signs leaf certificates on `cp-01`; it uploads nothing and prints no certificate key.
+- **Why C is incorrect**: Without `--certificate-key`, kubeadm expects you to copy the shared CA and key files to `cp-03` manually; it never creates a new CA for a joining control plane node.
+</details>
+
+---
+
+### Question 11: kubeadm configuration API v1beta4
+
+You are bootstrapping `cp-01` on a DigitalOcean Droplet whose private VPC address on `eth1` is `10.116.0.5`. `sudo kubeadm init --config kubeadm.yaml` fails while decoding this file:
+
+```yaml
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+localAPIEndpoint:
+  advertiseAddress: 10.116.0.5
+  bindPort: 6443
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs:
+    node-ip: 10.116.0.5
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.37.2
+controlPlaneEndpoint: k8s-api.lab.internal:6443
+networking:
+  podSubnet: 192.168.0.0/16
+  serviceSubnet: 10.96.0.0/12
+apiServer:
+  extraArgs:
+    service-node-port-range: 30000-32000
+```
+
+**Which change makes this file valid for kubeadm v1.37 while keeping both settings?**
+
+- **A.** Quote both values (`"10.116.0.5"` and `"30000-32000"`), because the decoder rejects unquoted IPs and ranges in `extraArgs`
+- **B.** Convert both `extraArgs` maps into lists of `name`/`value` entries, the structure v1beta4 requires for extra arguments
+- **C.** Move `node-ip` into a separate `KubeletConfiguration` document under its `extraArgs` field and keep `apiServer` unchanged
+- **D.** Run `kubeadm config migrate --old-config kubeadm.yaml --new-config new.yaml` to convert the map-style arguments
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+What changed in `kubeadm.k8s.io/v1beta4`? Every `extraArgs` field (API server, controller manager, scheduler, local etcd) and `nodeRegistration.kubeletExtraArgs` changed from a string map to a **list of `{name, value}` entries**, which also allows repeated flags:
+
+```yaml
+nodeRegistration:
+  kubeletExtraArgs:
+  - name: node-ip
+    value: 10.116.0.5
+```
+and likewise `apiServer.extraArgs: [{name: service-node-port-range, value: "30000-32000"}]`.
+
+#### Distractor Analysis
+- **Why A is incorrect**: Quoting changes scalar types, not structure; a map is still not a list, so decoding fails the same way.
+- **Why C is incorrect**: `KubeletConfiguration` has no `extraArgs` field, and `--node-ip` is a command-line flag that kubeadm passes through `kubeletExtraArgs`.
+- **Why D is incorrect**: `migrate` converts files from an older API version; this file already declares v1beta4, so it fails on the same malformed fields.
+</details>
+
+---
+
+### Question 12: Finishing an expired-certificate recovery
+
+A kubeadm cluster has not been upgraded for 13 months. `kubectl get nodes` (using `~/.kube/config`, copied from `admin.conf` at install time) fails with `x509: certificate has expired or is not yet valid`. You ran `sudo kubeadm certs check-expiration` (most certificates expired) and `sudo kubeadm certs renew all`, which reported success — yet `kubectl` still fails the same way.
+
+**Which remaining steps restore both the control plane components and your `kubectl` access?**
+
+- **A.** Run `kubeadm init phase certs all` and then renew again, because `renew` only extends certificates that have not expired yet
+- **B.** Restart the kubelet service; it reloads every control plane certificate from `/etc/kubernetes/pki` into the static Pods
+- **C.** Restart the static control plane Pods (move their manifests out and back), then copy the renewed `admin.conf` to `~/.kube/config`
+- **D.** Approve the pending kubelet CSRs with `kubectl certificate approve`, since expired kubelet client certificates block kubectl
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: C**
+
+#### Explanation
+What did `renew all` actually change? Only **files on disk**. kube-apiserver, kube-controller-manager, kube-scheduler, and etcd loaded their certificates at start-up, and dynamic reload is not supported for all of them, so kubeadm's documentation requires restarting the control plane Pods. Separately, `~/.kube/config` is an old *copy* that embeds the expired client certificate; the renewed one is in `/etc/kubernetes/admin.conf`.
+
+```bash
+sudo mkdir -p /root/manifests-tmp && sudo mv /etc/kubernetes/manifests/*.yaml /root/manifests-tmp/
+sleep 20 && sudo mv /root/manifests-tmp/*.yaml /etc/kubernetes/manifests/
+sudo cp /etc/kubernetes/admin.conf ~/.kube/config
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: `renew` re-signs expired certificates without issue; `init phase certs all` only creates *missing* files and changes nothing here.
+- **Why B is incorrect**: Restarting the kubelet does not restart running static Pod containers, so they keep the old certificates in memory.
+- **Why D is incorrect**: kubelet client certificates play no part in `kubectl`-to-API-server authentication, and `kubectl` cannot reach the API to approve anything yet.
+</details>
+
+---

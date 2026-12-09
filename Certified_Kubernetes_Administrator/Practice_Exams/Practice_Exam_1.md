@@ -9,33 +9,39 @@
 ### Task 1: etcd Database Snapshot Backup and Restore (Weight: 7%)
 **Context:** `kubectl config use-context k8s`  
 **Scenario:** Take an etcd snapshot of the running cluster and restore it.
-1. Save an etcd snapshot using `etcdctl` to `/opt/backup/etcd-snapshot.db` using certificates located in `/etc/kubernetes/pki/etcd/`.
+1. Save an etcd snapshot using `etcdctl` to `/opt/backup/etcd-snapshot.db` using certificates located in `/etc/kubernetes/pki/etcd/`, and verify it with `etcdutl snapshot status`.
 2. Restore the snapshot to a new data directory `/var/lib/etcd-backup-restored`.
 3. Update `/etc/kubernetes/manifests/etcd.yaml` to point to `/var/lib/etcd-backup-restored` and verify the control plane recovers.
 
 **Exact Commands:**
 ```bash
-ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \
+sudo etcdctl --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key \
   snapshot save /opt/backup/etcd-snapshot.db
+sudo etcdutl snapshot status /opt/backup/etcd-snapshot.db --write-out=table
 
-ETCDCTL_API=3 etcdctl snapshot restore /opt/backup/etcd-snapshot.db \
+# etcd 3.6 (Kubernetes v1.37) removed `etcdctl snapshot restore` -> restore offline with etcdutl
+sudo etcdutl snapshot restore /opt/backup/etcd-snapshot.db \
   --data-dir=/var/lib/etcd-backup-restored
+sudo sed -i 's#path: /var/lib/etcd$#path: /var/lib/etcd-backup-restored#' /etc/kubernetes/manifests/etcd.yaml
+sudo crictl ps --name etcd        # wait for the static pod to be recreated
+kubectl get pods -n kube-system   # API server answers again once etcd is healthy
 ```
 
 ---
 
 ### Task 2: Control Plane & Worker Node Kubeadm Upgrade (Weight: 8%)
 **Context:** `kubectl config use-context k8s`  
-**Scenario:** Upgrade the control plane node `cp-node` from Kubernetes version `1.30.0` to `1.31.0`.
+**Scenario:** Upgrade the control plane node `cp-node` from Kubernetes version `1.36.4` to `1.37.2`.
 1. Drain the node: `kubectl drain cp-node --ignore-daemonsets`.
-2. Upgrade `kubeadm`: `apt-mark unhold kubeadm && apt-get update && apt-get install -y kubeadm=1.31.0-1.1 && apt-mark hold kubeadm`.
-3. Plan and apply: `kubeadm upgrade plan` -> `kubeadm upgrade apply v1.31.0 -y`.
-4. Upgrade `kubelet` and `kubectl`: `apt-mark unhold kubelet kubectl && apt-get install -y kubelet=1.31.0-1.1 kubectl=1.31.0-1.1 && apt-mark hold kubelet kubectl`.
-5. Restart kubelet: `systemctl daemon-reload && systemctl restart kubelet`.
-6. Uncordon the node: `kubectl uncordon cp-node`.
+2. Switch the apt channel (repos are per minor): `sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list`.
+3. Upgrade `kubeadm`: `apt-mark unhold kubeadm && apt-get update && apt-get install -y kubeadm=1.37.2-1.1 && apt-mark hold kubeadm`.
+4. Plan and apply: `kubeadm upgrade plan` -> `kubeadm upgrade apply v1.37.2 -y`.
+5. Upgrade `kubelet` and `kubectl`: `apt-mark unhold kubelet kubectl && apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1 && apt-mark hold kubelet kubectl`.
+6. Restart kubelet: `systemctl daemon-reload && systemctl restart kubelet`.
+7. Uncordon the node and verify: `kubectl uncordon cp-node && kubectl get nodes` (VERSION shows `v1.37.2`).
 
 ---
 

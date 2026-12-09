@@ -33,7 +33,7 @@
 3. From FILE01, abuse an ACL/delegation edge, DCSync DC01 for the full 40.
 4. Each standalone: foothold (`local.txt`, 10) + privesc (`proof.txt`, 10).
 
-**Pass line:** any 70 points. Example: full AD set (40) + 1.5 standalones (30) = 70.
+**Self-marking target:** about 70 raw points (e.g., full AD set 40 + one full standalone 20 + one foothold 10). The real exam converts raw points to a 100–500 scaled score with 400 to pass, and the raw equivalent varies by exam set, so bank margin above 70.
 
 ---
 
@@ -41,28 +41,28 @@
 
 **Q1.** You land a shell on WEB01 as `iis apppool\web`. `whoami /priv` shows `SeImpersonatePrivilege`. Fastest route to SYSTEM?
 
-- A. Use a Potato-family tool to impersonate a coerced SYSTEM token.
-- B. Run a kernel exploit matched to the build number.
+- A. Run a kernel exploit matched to the build number.
+- B. Use a Potato-family tool to impersonate a coerced SYSTEM token.
 - C. Dump LSASS for cached domain credentials.
 - D. Brute-force the local Administrator password.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `SeImpersonate` on a service account is the textbook Potato path to SYSTEM — fast and reliable. A kernel exploit (B) is riskier; LSASS (C) needs SYSTEM first; brute force (D) is slow and noisy.
+**B.** `SeImpersonate` on a service account is the textbook Potato path to SYSTEM — fast and reliable. A kernel exploit (A) is riskier; LSASS (C) needs SYSTEM first; brute force (D) is slow and noisy.
 </details>
 
 ---
 
 **Q2.** WEB01 has a second interface on `10.10.10.0/24` that Kali cannot reach. You want all tools to work against internal hosts transparently. Best choice?
 
-- A. Establish a Ligolo-ng TUN pivot and add a Kali route for the subnet.
+- A. Ask the proctor to add a route to the internal subnet.
 - B. Open an SSH local forward for each internal port as you need it.
 - C. Copy every tool to WEB01 and run them locally there.
-- D. Ask the proctor to add a route to the internal subnet.
+- D. Establish a Ligolo-ng TUN pivot and add a Kali route for the subnet.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A TUN pivot makes the subnet routable so tools run natively. Per-port forwards (B) are tedious; running everything on WEB01 (C) is limited; the proctor (D) does not alter the exam network.
+**D.** A TUN pivot makes the subnet routable so tools run natively. Per-port forwards (B) are tedious; running everything on WEB01 (C) is limited; the proctor (A) does not alter the exam network.
 </details>
 
 ---
@@ -97,84 +97,84 @@
 
 **Q5.** You have spent three hours on STANDALONE-B's web service with no foothold. The box also exposes SMB (445) and a nonstandard TCP port. Best decision?
 
-- A. Stop tunnel-visioning the web app and enumerate SMB and the other port thoroughly.
-- B. Keep attacking the web app, since persistence always pays off.
+- A. Keep attacking the web app, since persistence always pays off.
+- B. Stop tunnel-visioning the web app and enumerate SMB and the other port thoroughly.
 - C. Move permanently to another box and abandon STANDALONE-B.
 - D. Run an automated vulnerability scanner against the web app.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Re-enumerate under-explored surfaces; the foothold is usually something walked past. Persisting blindly (B) is tunnel vision; abandoning entirely (C) is premature; automated scanners (D) are banned.
+**B.** Re-enumerate under-explored surfaces; the foothold is usually something walked past. Persisting blindly (A) is tunnel vision; abandoning entirely (C) is premature; automated scanners (D) are banned.
 </details>
 
 ---
 
 **Q6.** STANDALONE-C: you have a user shell and `pspy64` shows root running `/usr/bin/python3 /opt/jobs/collect.py` every minute, with `collect.py` world-writable. Escalation?
 
-- A. Append a root-shell payload to `collect.py` and wait for the next run.
+- A. Hijack `$PATH` so `python3` resolves to your binary.
 - B. Replace `/usr/bin/python3` with a shell script.
-- C. Hijack `$PATH` so `python3` resolves to your binary.
+- C. Append a root-shell payload to `collect.py` and wait for the next run.
 - D. Edit `/etc/crontab` to add your own root job.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A writable script run by root cron is a direct escalation. You cannot overwrite `/usr/bin/python3` (B); the cron uses an absolute interpreter path so PATH hijack (C) fails; `/etc/crontab` is typically not user-writable (D).
+**C.** A writable script run by root cron is a direct escalation. You cannot overwrite `/usr/bin/python3` (B); the cron uses an absolute interpreter path so PATH hijack (A) fails; `/etc/crontab` is typically not user-writable (D).
 </details>
 
 ---
 
 **Q7.** You must choose where to spend your single allowed Metasploit `exploit` use. Wisest use?
 
-- A. The one standalone whose public exploit you cannot get working manually.
+- A. Every box, since the limit is only a guideline.
 - B. The Domain Controller, to guarantee the AD set.
 - C. The easiest box, to save time early.
-- D. Every box, since the limit is only a guideline.
+- D. The one standalone whose public exploit you cannot get working manually.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Reserve the single Metasploit exploit for the box that resists manual exploitation — maximum marginal value. Spending it on the DC (B) or an easy box (C) wastes it; using it everywhere (D) violates the rule and risks disqualification.
+**D.** Reserve the single Metasploit exploit for the box that resists manual exploitation — maximum marginal value. Spending it on the DC (B) or an easy box (C) wastes it; using it everywhere (A) violates the rule and risks disqualification.
 </details>
 
 ---
 
 **Q8.** You recover `svc_backup:Winter2024!` from SNMP process arguments on a standalone. First thing to try?
 
-- A. Reuse the credential against SSH, SMB, and the web login on that host and others.
+- A. Ignore it, since SNMP-sourced credentials are usually decoys.
 - B. Crack the credential offline even though you already have the plaintext.
 - C. Change the service account's password to lock out the service.
-- D. Ignore it, since SNMP-sourced credentials are usually decoys.
+- D. Reuse the credential against SSH, SMB, and the web login on that host and others.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A plaintext credential's value is in reuse across services/hosts. Cracking a known plaintext (B) is pointless; changing it (C) is destructive; dismissing it (D) discards a likely foothold.
+**D.** A plaintext credential's value is in reuse across services/hosts. Cracking a known plaintext (B) is pointless; changing it (C) is destructive; dismissing it (A) discards a likely foothold.
 </details>
 
 ---
 
 **Q9.** On the AD foothold you can either chase a complex ADCS ESC1 path or a simpler cracked-credential lateral move that BloodHound shows reaches the DC. Time is tight. Choose?
 
-- A. Take the simpler credential path BloodHound already validated to the DC.
-- B. Pursue ADCS ESC1 first because certificate attacks are more impressive.
+- A. Pursue ADCS ESC1 first because certificate attacks are more impressive.
+- B. Take the simpler credential path BloodHound already validated to the DC.
 - C. Attempt both simultaneously to double your chances.
 - D. Neither; restart enumeration from scratch to be safe.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Take the shortest validated path to the objective; points, not elegance, pass the exam. ESC1 (B) is longer here; splitting focus (C) wastes time; restarting (D) discards progress.
+**B.** Take the shortest validated path to the objective; points, not elegance, pass the exam. ESC1 (A) is longer here; splitting focus (C) wastes time; restarting (D) discards progress.
 </details>
 
 ---
 
 **Q10.** Your reverse shell on STANDALONE-A keeps dying when you press Ctrl-C. Before escalating, you should?
 
-- A. Upgrade to a full TTY (pty spawn, stty raw -echo, export TERM).
+- A. Switch to a bind shell, which never dies.
 - B. Reconnect repeatedly and avoid pressing Ctrl-C entirely.
-- C. Switch to a bind shell, which never dies.
+- C. Upgrade to a full TTY (pty spawn, stty raw -echo, export TERM).
 - D. Run all commands as one long semicolon-chained line.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Stabilise the shell first; a fragile shell wastes time and loses sessions mid-escalation. Avoiding Ctrl-C (B) is a workaround, not a fix; bind shells (C) are not inherently stable and may be firewalled; chaining commands (D) is painful and error-prone.
+**C.** Stabilise the shell first; a fragile shell wastes time and loses sessions mid-escalation. Avoiding Ctrl-C (B) is a workaround, not a fix; bind shells (A) are not inherently stable and may be firewalled; chaining commands (D) is painful and error-prone.
 </details>
 
 ---
@@ -195,14 +195,14 @@
 
 **Q12.** FILE01 rejects NTLM but accepts Kerberos. You hold a local NT hash for a reused account. How do you authenticate?
 
-- A. Overpass-the-Hash: get a TGT with the hash, export KRB5CCNAME, use Kerberos tools.
+- A. Crack the NT hash to plaintext first, since Kerberos needs a password.
 - B. Pass-the-Hash the NT hash straight to the KDC as a ticket.
-- C. Crack the NT hash to plaintext first, since Kerberos needs a password.
+- C. Overpass-the-Hash: get a TGT with the hash, export KRB5CCNAME, use Kerberos tools.
 - D. Use DCSync to convert the hash into a Kerberos ticket.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Overpass-the-Hash converts the NT key to a Kerberos TGT for Kerberos-only targets. PtH to the KDC (B) is not a thing; cracking (C) is unnecessary; DCSync (D) needs replication rights and is unrelated.
+**C.** Overpass-the-Hash converts the NT key to a Kerberos TGT for Kerberos-only targets. PtH to the KDC (B) is not a thing; cracking (A) is unnecessary; DCSync (D) needs replication rights and is unrelated.
 </details>
 
 ---
@@ -223,28 +223,28 @@
 
 **Q14.** You reach a Domain Admin-equivalent on DC01. Which action best proves full domain compromise for the report?
 
-- A. DCSync the `krbtgt` and Administrator hashes with secretsdump.
+- A. Reboot the DC to confirm you control it.
 - B. Change the Administrator password to one you choose.
 - C. Create a new Domain Admin account named after yourself.
-- D. Reboot the DC to confirm you control it.
+- D. DCSync the `krbtgt` and Administrator hashes with secretsdump.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** DCSync of `krbtgt`/Administrator is the standard, non-destructive proof of domain dominance. Changing passwords (B) or adding accounts (C) is unnecessarily destructive; rebooting (D) proves nothing and disrupts.
+**D.** DCSync of `krbtgt`/Administrator is the standard, non-destructive proof of domain dominance. Changing passwords (B) or adding accounts (C) is unnecessarily destructive; rebooting (A) proves nothing and disrupts.
 </details>
 
 ---
 
 **Q15.** It is hour 22. You have 65 points and are stuck on STANDALONE-C's privesc. Best use of remaining time?
 
-- A. Re-enumerate C methodically for a missed vector while verifying all existing proofs.
+- A. Stop working entirely and begin the report now.
 - B. Start a brand-new box you have not touched.
-- C. Stop working entirely and begin the report now.
+- C. Re-enumerate C methodically for a missed vector while verifying all existing proofs.
 - D. Retry the same failed escalation repeatedly.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** You need 5 more points; a missed vector on C (worth 10) is the highest-probability source, and verifying proofs protects what you have. A new box (B) is unrealistic late; stopping (C) forfeits a reachable pass; repeating a failed method (D) is futile.
+**C.** You need 5 more points; a missed vector on C (worth 10) is the highest-probability source, and verifying proofs protects what you have. A new box (B) is unrealistic late; stopping (A) forfeits a reachable pass; repeating a failed method (D) is futile.
 </details>
 
 ---
@@ -265,56 +265,56 @@
 
 **Q17.** You discover an internal service on FILE01 bound to `127.0.0.1:8080` only. To reach it from Kali you should?
 
-- A. Forward the port through your pivot (Ligolo listener/route or SSH -L chain).
+- A. Exploit it over UDP since localhost services accept UDP.
 - B. Rebind the service to 0.0.0.0 by editing its config as a low-priv user.
-- C. Exploit it over UDP since localhost services accept UDP.
+- C. Forward the port through your pivot (Ligolo listener/route or SSH -L chain).
 - D. Conclude it is unreachable and move on.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Localhost-only services are reached by forwarding through your existing pivot. Rebinding (B) usually needs privileges you lack and is intrusive; UDP (C) is irrelevant; abandoning (D) skips a likely vector.
+**C.** Localhost-only services are reached by forwarding through your existing pivot. Rebinding (B) usually needs privileges you lack and is intrusive; UDP (A) is irrelevant; abandoning (D) skips a likely vector.
 </details>
 
 ---
 
 **Q18.** During the AD set you accidentally lock two accounts while spraying. What went wrong and what do you do?
 
-- A. You exceeded the lockout threshold; stop, wait the observation window, and spray one attempt per account per window.
-- B. The DC is faulty; request a revert of the entire AD set.
+- A. The DC is faulty; request a revert of the entire AD set.
+- B. You exceeded the lockout threshold; stop, wait the observation window, and spray one attempt per account per window.
 - C. Nothing is wrong; locked accounts still authenticate for PtH.
 - D. Continue spraying faster to outrun the lockout counter.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Lockouts come from too many attempts per window; slow to one-per-window after reading the policy. A revert (B) is drastic/unnecessary; locked accounts do not help (C); spraying faster (D) worsens it.
+**B.** Lockouts come from too many attempts per window; slow to one-per-window after reading the policy. A revert (A) is drastic/unnecessary; locked accounts do not help (C); spraying faster (D) worsens it.
 </details>
 
 ---
 
 **Q19.** Your manual UNION SQLi on WEB01 returns data but you need a shell. The DB is MySQL with FILE privilege and a writable webroot. Next step?
 
-- A. `INTO OUTFILE` a PHP webshell into the webroot and browse to it.
+- A. `LOAD_FILE` the kernel image to extract credentials.
 - B. `xp_cmdshell` to run commands through the engine.
 - C. `COPY ... FROM PROGRAM` to execute a shell command.
-- D. `LOAD_FILE` the kernel image to extract credentials.
+- D. `INTO OUTFILE` a PHP webshell into the webroot and browse to it.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** MySQL + FILE + writable webroot = `INTO OUTFILE` webshell to RCE. `xp_cmdshell` (B) is MSSQL; `COPY ... PROGRAM` (C) is PostgreSQL; `LOAD_FILE` on a kernel image (D) yields nothing useful.
+**D.** MySQL + FILE + writable webroot = `INTO OUTFILE` webshell to RCE. `xp_cmdshell` (B) is MSSQL; `COPY ... PROGRAM` (C) is PostgreSQL; `LOAD_FILE` on a kernel image (A) yields nothing useful.
 </details>
 
 ---
 
 **Q20.** Report-writing time. One standalone fell to a chain you only partly documented. Best course?
 
-- A. Reconstruct and re-verify the chain on the box (if still available) so every step is reproducible.
-- B. Submit the report with "exploited via web vuln" and no steps.
+- A. Submit the report with "exploited via web vuln" and no steps.
+- B. Reconstruct and re-verify the chain on the box (if still available) so every step is reproducible.
 - C. Omit that box entirely to avoid an incomplete section.
 - D. Guess the missing commands from memory and submit without checking.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Reproducibility is scored; reconstruct and verify while you still can. Vague descriptions (B) and guessed commands (D) risk losing the points; omitting the box (C) discards points you earned.
+**B.** Reproducibility is scored; reconstruct and verify while you still can. Vague descriptions (A) and guessed commands (D) risk losing the points; omitting the box (C) discards points you earned.
 </details>
 
 ---

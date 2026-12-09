@@ -5,12 +5,12 @@
 ---
 
 ### Question 1
-A large enterprise shares a single AWS production account across eight internal business units (Retail, Wealth Management, Insurance, Compliance, HR, Legal, Marketing, and IT Operations). All eight business units invoke Anthropic Claude 3.5 Sonnet on Amazon Bedrock (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`). The Chief Financial Officer requires an automated monthly chargeback report in **AWS Cost Explorer** and per-department monthly spend alerts in **AWS Budgets**, alongside isolated `InputTokenCount`, `OutputTokenCount`, and `InvocationLatency` dashboards per business unit in **Amazon CloudWatch**.
+A large enterprise shares a single AWS production account across eight internal business units (Retail, Wealth Management, Insurance, Compliance, HR, Legal, Marketing, and IT Operations). All eight business units invoke Anthropic Claude Sonnet 4.6 on Amazon Bedrock (`us.anthropic.claude-sonnet-4-6`). The Chief Financial Officer requires an automated monthly chargeback report in **AWS Cost Explorer** and per-department monthly spend alerts in **AWS Budgets**, alongside isolated `InputTokenCount`, `OutputTokenCount`, and `InvocationLatency` dashboards per business unit in **Amazon CloudWatch**.
 
 An engineer attempts to attach AWS Cost Allocation Tags (`Department=WealthManagement`, `Department=Retail`) directly to the base Foundation Model ARN and the System-Defined Cross-Region Inference Profile ARN, but the `TagResource` API returns an error because AWS-managed base model ARNs cannot be tagged per department. What is the native AWS solution?
 
 - **A.** Create eight separate AWS accounts, purchase dedicated Provisioned Throughput Model Units (MUs) in each account, and manually export CSV files from each account.
-- **B.** Create eight custom **Amazon Bedrock Application Inference Profiles** (`CreateInferenceProfile`), specifying `modelSource={'copyFrom': 'arn:aws:bedrock:us-east-1:<account-id>:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0'}` for each, attach the respective `Department` and `CostCenter` **AWS Cost Allocation Tags** to each Application Inference Profile, and scope each business unit's IAM role to invoke its assigned Application Inference Profile ARN.
+- **B.** Create eight custom **Amazon Bedrock Application Inference Profiles** (`CreateInferenceProfile`), specifying `modelSource={'copyFrom': 'arn:aws:bedrock:us-east-1:<account-id>:inference-profile/us.anthropic.claude-sonnet-4-6'}` for each, attach the respective `Department` and `CostCenter` **AWS Cost Allocation Tags** to each Application Inference Profile, and scope each business unit's IAM role to invoke its assigned Application Inference Profile ARN.
 - **C.** Enable AWS CloudTrail Data Events for `bedrock-runtime:InvokeModel` and configure AWS Cost Explorer to parse the raw prompt string inside CloudTrail logs to calculate token billing.
 - **D.** Pass `requestMetadata={"aws:costAllocation:Department": "WealthManagement"}` in the `Converse` API call, which automatically populates AWS Cost Explorer and AWS Budgets without creating any resources.
 
@@ -160,9 +160,9 @@ $$\text{CacheHitRatio (\%)} = 100 \times \frac{m_{\text{cache\_read}}}{m_{\text{
 An engineering team operates a complex agentic workflow on AWS ECS Fargate where a single user request triggers an orchestrator service that calls:
 1. Amazon Titan Text Embeddings V2 (`bedrock-runtime:InvokeModel`)
 2. Amazon OpenSearch Serverless (`aoss` HTTP query)
-3. Anthropic Claude 3.5 Sonnet Turn 1 (`bedrock-runtime:ConverseStream` -> requests a tool execution)
+3. Anthropic Claude Sonnet 4.6 Turn 1 (`bedrock-runtime:ConverseStream` -> requests a tool execution)
 4. An internal Order Management REST microservice hosted on Amazon EKS
-5. Anthropic Claude 3.5 Sonnet Turn 2 (`bedrock-runtime:ConverseStream` -> synthesizes final response)
+5. Anthropic Claude Sonnet 4.6 Turn 2 (`bedrock-runtime:ConverseStream` -> synthesizes final response)
 
 During peak hours, 5% of user requests exceed the 8-second SLA, but the `AWS/Bedrock` `InvocationLatency` p99 metric in CloudWatch is only 1.4 seconds. The team cannot tell whether the 8-second tail latency is caused by ECS thread contention, OpenSearch queries, the EKS Order microservice, or multiple sequential tool-call loops inside the agent.
 
@@ -271,7 +271,7 @@ In LLM workloads where latency scales linearly with output token length, using t
 ---
 
 ### Question 10
-A company uses **Amazon Bedrock Intelligent Prompt Routing** (`default-prompt-router/anthropic.claude:1`) in production to dynamically route requests between **Anthropic Claude 3.5 Sonnet** and **Anthropic Claude 3.5 Haiku**. The FinOps and ML Engineering teams want to track the exact daily routing split (for example, verifying that ~72% of requests are routed to Haiku and ~28% to Sonnet) and compare accuracy feedback scores between the two routed models.
+A company uses **Amazon Bedrock Intelligent Prompt Routing** (`default-prompt-router/anthropic.claude:1`) in production to dynamically route requests between **Anthropic Claude Sonnet 4.6** and **Anthropic Claude Haiku 4.5**. The FinOps and ML Engineering teams want to track the exact daily routing split (for example, verifying that ~72% of requests are routed to Haiku and ~28% to Sonnet) and compare accuracy feedback scores between the two routed models.
 
 Where can the application code or logging pipeline inspect which specific underlying Foundation Model executed each request routed by the Intelligent Prompt Router?
 
@@ -288,9 +288,11 @@ Where can the application code or logging pipeline inspect which specific underl
 #### Explanation
 When invoking an **Amazon Bedrock Intelligent Prompt Router**, the `Converse` response payload (and the final `metadata` event in `ConverseStream`, as well as Bedrock Model Invocation Logs) includes a `trace` object:
 ```json
-"trace": {
-  "promptRouter": {
-    "invokedModelId": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-haiku-20241022-v1:0"
+{
+  "trace": {
+    "promptRouter": {
+      "invokedModelId": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    }
   }
 }
 ```
@@ -331,7 +333,7 @@ Which native Amazon CloudWatch capability allows the organization to automatical
 ---
 
 ### Question 12
-A global enterprise operates workloads in `us-east-1` (N. Virginia) and recently updated its production GenAI applications in `us-east-1` to invoke the System-Defined **US Cross-Region Inference (CRIS) Profile** (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`), which dynamically routes inference execution across `us-east-1`, `us-east-2` (Ohio), and `us-west-2` (Oregon).
+A global enterprise operates workloads in `us-east-1` (N. Virginia) and recently updated its production GenAI applications in `us-east-1` to invoke the System-Defined **US Cross-Region Inference (CRIS) Profile** (`us.anthropic.claude-sonnet-4-6`), which dynamically routes inference execution across `us-east-1`, `us-east-2` (Ohio), and `us-west-2` (Oregon).
 
 The Observability Architect needs to know **which AWS Region** they must configure their CloudWatch Alarms (`AWS/Bedrock`), CloudTrail Data Event queries, and Bedrock Model Invocation Logging destinations in to capture 100% of the invocations made by their `us-east-1` application through the CRIS profile. Which statement is true?
 
@@ -392,7 +394,7 @@ Which **TWO** operational insights can the team directly extract by querying the
 
 - **A.** The physical CPU fan speed (RPM) and datacenter room temperature of the AWS facility hosting the Bedrock servers.
 - **B.** The exact **Guardrail intervention rates, triggered policy types** (e.g., Topic Policy vs. Content Filter vs. Contextual Grounding check scores), and **guardrail evaluation latency overhead** recorded inside the `output.outputBodyJson` / guardrail trace fields.
-- **C.** The private weights and bias matrices (`safetensors`) of Anthropic Claude 3.5 Sonnet.
+- **C.** The private weights and bias matrices (`safetensors`) of Anthropic Claude Sonnet 4.6.
 - **D.** The credit card CVV numbers of other AWS customers sharing the same region.
 - **E.** Detailed **token distribution histograms** (`inputTokenCount`, `outputTokenCount`, `cacheReadInputTokenCount`, `cacheWriteInputTokenCount`) correlated with `requestMetadata` attributes (such as `tenant_id` or `prompt_template_version`) to identify which prompt templates have the lowest Prompt Cache hit efficiency.
 

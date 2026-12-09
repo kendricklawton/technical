@@ -108,7 +108,7 @@ def rag_converse_with_guardrail(
     ]
 
     response = bedrock_runtime.converse(
-        modelId="anthropic.claude-3-5-sonnet-20241022-v2:0",
+        modelId="anthropic.claude-sonnet-4-6",
         system=[
             {
                 "text": (
@@ -421,9 +421,9 @@ A **VPC Endpoint Policy** acts as a network-level perimeter control on the `bedr
         "bedrock:InvokeModelWithResponseStream"
       ],
       "Resource": [
-        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6",
         "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0",
-        "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-sonnet-4-6",
         "arn:aws:bedrock:us-east-1:111122223333:guardrail/gr-prod123456"
       ],
       "Condition": {
@@ -534,8 +534,8 @@ To allow `bedrock.amazonaws.com` and `logs.<region>.amazonaws.com` to encrypt an
 ### 3. Least-Privilege IAM, ABAC, and Bedrock Agent Action Group Security
 
 #### Scoping Cross-Region Inference Profiles vs. Regional Foundation Model ARNs
-When invoking a Cross-Region Inference Profile (e.g., `us.anthropic.claude-3-5-sonnet-20241022-v2:0`), the IAM policy attached to the application role **must permit `bedrock:InvokeModel` on both**:
-1. The **Inference Profile ARN** in the requesting region (`arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0`), **AND**
+When invoking a Cross-Region Inference Profile (e.g., `us.anthropic.claude-sonnet-4-6`), the IAM policy attached to the application role **must permit `bedrock:InvokeModel` on both**:
+1. The **Inference Profile ARN** in the requesting region (`arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-sonnet-4-6`), **AND**
 2. The underlying **Foundation Model ARNs** in every possible destination region within the profile's geography (`us-east-1`, `us-east-2`, `us-west-2`), plus `bedrock:ApplyGuardrail` on the Guardrail ARN if a guardrail is attached.
 
 ```json
@@ -550,10 +550,10 @@ When invoking a Cross-Region Inference Profile (e.g., `us.anthropic.claude-3-5-s
         "bedrock:InvokeModelWithResponseStream"
       ],
       "Resource": [
-        "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0",
-        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
-        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
-        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0"
+        "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-sonnet-4-6"
       ]
     },
     {
@@ -820,7 +820,7 @@ To enforce organization-wide AI governance across hundreds of AWS member account
       "Condition": {
         "StringNotLike": {
           "aws:Resource": [
-            "arn:aws:bedrock:*::foundation-model/anthropic.claude-3-5-*",
+            "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6*",
             "arn:aws:bedrock:*::foundation-model/amazon.nova-*",
             "arn:aws:bedrock:*::foundation-model/amazon.titan-embed-*"
           ]

@@ -40,7 +40,7 @@ A **Pod** is the smallest deployable unit of computing in Kubernetes. All contai
 
 ### 1.2 Standard `initContainers` vs Native Sidecar Containers (`restartPolicy: Always`)
 
-In Kubernetes 1.28+ (GA in 1.29+), Kubernetes introduced **Native Sidecar Containers**, a heavily tested topic in the 2025/2026 CKA exam!
+**Native Sidecar Containers** (alpha in v1.28, enabled by default since v1.29, GA/stable since v1.33) are init containers with `restartPolicy: Always`: they start before the app containers, keep running alongside them, and are shut down after them. They are explicitly called out in the current CKA curriculum.
 
 ```mermaid
 sequenceDiagram
@@ -288,10 +288,10 @@ spec:
    ```yaml
    env:
    - name: DATABASE_PASSWORD
-      valueFrom:
-        secretKeyRef:
-          name: db-credentials
-          key: password
+     valueFrom:
+       secretKeyRef:
+         name: db-credentials
+         key: password
    ```
 3. **Mounted as Files in a Volume (`volumes` + `volumeMounts`):**
    ```yaml

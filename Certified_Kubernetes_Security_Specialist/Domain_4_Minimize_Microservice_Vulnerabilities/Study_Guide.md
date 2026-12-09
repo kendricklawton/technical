@@ -262,7 +262,7 @@ spec:
   ```
 * **Verify ciphertext directly in etcd:**
   ```bash
-  ETCDCTL_API=3 etcdctl \
+  etcdctl \
     --cacert=/etc/kubernetes/pki/etcd/ca.crt \
     --cert=/etc/kubernetes/pki/etcd/server.crt \
     --key=/etc/kubernetes/pki/etcd/server.key \
@@ -279,7 +279,7 @@ spec:
   * **Service Mesh (Istio / Linkerd):** Envoy sidecars intercept all TCP traffic, terminating mutual TLS (mTLS) with short-lived X.509 certificates.
 * **Istio `PeerAuthentication` Strict Mode:**
   ```yaml
-  apiVersion: security.istio.io/v1beta1
+  apiVersion: security.istio.io/v1
   kind: PeerAuthentication
   metadata:
     name: default

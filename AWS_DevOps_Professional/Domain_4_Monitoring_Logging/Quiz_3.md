@@ -48,7 +48,7 @@ A DevOps engineer deploys an AWS Lambda function subscribed to an Amazon CloudWa
 A financial institution must archive 20 TB of application logs per day from Amazon CloudWatch Logs to an immutable Amazon S3 bucket for 7-year regulatory retention. The team previously ran an automated daily script invoking `aws logs create-export-task`. However, during peak volume days, export tasks fail with `LimitExceededException`, and logs take up to 18 hours to appear in S3.
 
 **Which architectural pattern provides reliable, near-real-time S3 archival with ZERO export task concurrency bottlenecks?**
-- A. Configure a **CloudWatch Logs Subscription Filter** on each log group that streams log events continuously to an **Amazon Kinesis Data Firehose** delivery stream, which buffers and writes compressed Parquet/Gzip objects directly to the target Amazon S3 bucket.
+- A. Configure a **CloudWatch Logs Subscription Filter** on each log group that streams log events continuously to an **Amazon Data Firehose** delivery stream, which buffers and writes compressed Parquet/Gzip objects directly to the target Amazon S3 bucket.
 - B. Increase the regional concurrency limit for `CreateExportTask` from 1 to 50 by requesting a quota increase in AWS Service Quotas.
 - C. Configure an AWS Lambda function running every 5 minutes that executes `GetLogEvents` and uploads log batches to Amazon S3 via multi-part upload.
 - D. Deploy Amazon Athena Federated Queries against CloudWatch Logs and schedule an automated Athena `UNLOAD` query every hour.
@@ -165,7 +165,7 @@ Attempting to parse `event['awslogs']['data']` directly without base64 decoding 
 `CreateExportTask` has severe architectural limitations for enterprise logging:
 - Only **one export task can run concurrently** per account per region. Attempting to start concurrent exports throws `LimitExceededException`.
 - Exports are asynchronous, batch-oriented, take hours to complete, and do not provide continuous delivery.
-- **The modern best practice:** Attach a CloudWatch Logs **Subscription Filter** to log groups that streams directly to an **Amazon Kinesis Data Firehose** delivery stream. Firehose streams logs continuously, automatically batches and compresses them (e.g., Gzip or Snappy), can convert them to Apache Parquet format for cost-effective querying with Amazon Athena, and writes directly to Amazon S3 in near-real time with zero export task limits.
+- **The modern best practice:** Attach a CloudWatch Logs **Subscription Filter** to log groups that streams directly to an **Amazon Data Firehose** delivery stream. Firehose streams logs continuously, automatically batches and compresses them (e.g., Gzip or Snappy), can convert them to Apache Parquet format for cost-effective querying with Amazon Athena, and writes directly to Amazon S3 in near-real time with zero export task limits.
 
 ---
 

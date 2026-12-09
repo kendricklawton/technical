@@ -200,7 +200,7 @@ Resources:
 
 ---
 
-## Exercise 2: Multi-Region Failover with Route 53 Application Recovery Controller (ARC) Routing Controls & Safety Rules
+## Exercise 2: Multi-Region Failover with Amazon Application Recovery Controller (ARC) Routing Controls & Safety Rules
 
 ### Scenario & Architecture
 You operate a Tier-0 payment processing gateway across `us-east-1` (Primary) and `us-west-2` (Secondary). You cannot rely on the Route 53 Control Plane in `us-east-1` (`ChangeResourceRecordSets` or CloudWatch Alarm Health Checks) to execute DNS failover during a catastrophic `us-east-1` outage.
@@ -210,10 +210,10 @@ You operate a Tier-0 payment processing gateway across `us-east-1` (Primary) and
 
 ```text
 ========================================================================================
-          Route 53 Application Recovery Controller (ARC) Routing Controls
+          Amazon Application Recovery Controller (ARC) Routing Controls
 ========================================================================================
 
-  [ Route 53 ARC Cluster: 5 Global Data-Plane Endpoints ]
+  [ ARC Cluster: 5 Global Data-Plane Endpoints ]
   ┌────────────────────────────────────────────────────────────────────────┐
   │  [ Control Panel: PaymentGateway-CP ]                                  │
   │         │                                                              │
@@ -234,7 +234,7 @@ You operate a Tier-0 payment processing gateway across `us-east-1` (Primary) and
 
 ```yaml
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'DOP-C02 Ex 2: Route 53 ARC Cluster, Routing Controls, Assertion Safety Rule & Health Checks'
+Description: 'DOP-C02 Ex 2: ARC Cluster, Routing Controls, Assertion Safety Rule & Health Checks'
 
 Parameters:
   HostedZoneId:
@@ -339,7 +339,7 @@ Resources:
 ```python
 #!/usr/bin/env python3
 """
-Executes atomic multi-region failover using the 5 independent Route 53 ARC
+Executes atomic multi-region failover using the 5 independent ARC
 Regional Data-Plane Cluster Endpoints. Completely independent of us-east-1 control plane.
 """
 import boto3

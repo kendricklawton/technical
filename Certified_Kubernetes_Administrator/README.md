@@ -1,6 +1,6 @@
 # Certified Kubernetes Administrator (CKA) — Complete Study & Lab Workspace
 
-Welcome to the comprehensive **Certified Kubernetes Administrator (CKA)** preparation repository, aligned with the **2025/2026 CNCF CKA Curriculum** (Kubernetes v1.31 / v1.32+). This workspace contains production-grade study guides, architectural diagrams, imperative command references, 30 hands-on lab scenarios, 180 deep scenario quiz questions, and 3 full-length 17-task performance-based mock exams tailored for **DigitalOcean Droplets (`kubeadm` over DO VPC `eth1`)**.
+Welcome to the comprehensive **Certified Kubernetes Administrator (CKA)** preparation repository, aligned with the **current CNCF CKA Curriculum** (exam environment: Kubernetes v1.37). This workspace contains production-grade study guides, architectural diagrams, imperative command references, 30 hands-on lab scenarios, 162 deep scenario quiz questions (15 domain quizzes), and 5 full-length 17-task performance-based mock exams tailored for **DigitalOcean Droplets (`kubeadm` over DO VPC `eth1`)**.
 
 ---
 
@@ -13,13 +13,13 @@ Welcome to the comprehensive **Certified Kubernetes Administrator (CKA)** prepar
 | **Duration** | **120 Minutes** (2 Hours) |
 | **Number of Tasks** | **15–20 Tasks** (Typically 17 Performance Tasks across 6 Kubernetes Clusters) |
 | **Passing Score** | **66%** (660 / 1000 points) |
-| **Kubernetes Version** | Current minor release (e.g., v1.31 / v1.32) |
+| **Kubernetes Version** | v1.37 (the exam tracks the current Kubernetes minor release, typically within 4–8 weeks of its GA) |
 | **Environment** | Ubuntu Linux Desktop via PSI Bridge Browser (`tmux`, `vim`, `nano`, `kubectl`, `helm`, `etcdctl`, `crictl`, `kubeadm`) |
 | **Lab Infrastructure** | **DigitalOcean Droplets** (`Ubuntu 24.04 LTS`, `s-2vcpu-4gb`, DO Regional VPC `eth1` private networking) — see **[DigitalOcean Droplet Lab Guide](DigitalOcean_Droplet_Lab_Guide.md)** |
 | **Allowed Documentation** | `https://kubernetes.io/docs/`, `https://kubernetes.io/blog/`, `https://helm.sh/docs/`, `https://gateway-api.sigs.k8s.io/` |
 
 > [!IMPORTANT]
-> **2025/2026 CKA Curriculum Updates:**
+> **Current CKA Curriculum Emphasis:**
 > The updated CKA exam places heavy emphasis on **Kubernetes Gateway API** (`GatewayClass`, `Gateway`, `HTTPRoute`), **Helm** chart lifecycle management, **Kustomize** overlays and patches, **Custom Resource Definitions (CRDs) & Operators**, **Native Sidecar Containers** (`initContainers` with `restartPolicy: Always`), and **Control Plane / Node Troubleshooting** (30% of the total score).
 
 ---
@@ -57,10 +57,12 @@ flowchart LR
 ### Master Reference, DigitalOcean Lab Automation & Mock Exams
 - **[DigitalOcean Droplet Lab Architecture & Automation Guide](DigitalOcean_Droplet_Lab_Guide.md)** — Complete `doctl` + `cloud-init` scripts to spin up and tear down a 3-Droplet (`cka-cp1`, `cka-worker1`, `cka-worker2`) `kubeadm` cluster over a DigitalOcean Private VPC (`eth1`) for `~$0.10/hr`.
 - **[CKA Master Cheat Sheet](CKA_Master_Cheat_Sheet.md)** — Exam-day shell setup, imperative `kubectl` commands, JSONPath templates, `etcdctl` backup/restore, `kubeadm` upgrade sequence, and `crictl`/`journalctl` triage commands.
-- **[Practice Exams Overview](Practice_Exams/README.md)** — Instructions, timing strategies, and cluster topology for the 3 full-length mock exams.
+- **[Practice Exams Overview](Practice_Exams/README.md)** — Instructions, timing strategies, and cluster topology for the 5 full-length mock exams.
   - **[Practice Exam 1 (Standard Exam Simulation — 17 Tasks)](Practice_Exams/Practice_Exam_1.md)**
   - **[Practice Exam 2 (Production Scenarios — 17 Tasks)](Practice_Exams/Practice_Exam_2.md)**
   - **[Practice Exam 3 (Hard/Challenge Mode — 17 Tasks)](Practice_Exams/Practice_Exam_3.md)**
+  - **[Practice Exam 4 (DigitalOcean Multi-Node Droplet Administration — 17 Tasks)](Practice_Exams/Practice_Exam_4.md)**
+  - **[Practice Exam 5 (Disaster Recovery & Deep Control Plane Triage — 17 Tasks)](Practice_Exams/Practice_Exam_5.md)**
 
 ### Domain Study Guides, Labs & Quizzes
 
@@ -108,6 +110,8 @@ flowchart LR
 - [ ] Complete [Practice Exam 1](Practice_Exams/Practice_Exam_1.md) under strict 120-minute timer (Target: $\ge 75\%$)
 - [ ] Complete [Practice Exam 2](Practice_Exams/Practice_Exam_2.md) under strict 120-minute timer (Target: $\ge 80\%$)
 - [ ] Complete [Practice Exam 3](Practice_Exams/Practice_Exam_3.md) under strict 120-minute timer (Target: $\ge 85\%$)
+- [ ] Complete [Practice Exam 4](Practice_Exams/Practice_Exam_4.md) under strict 120-minute timer (Target: $\ge 85\%$)
+- [ ] Complete [Practice Exam 5](Practice_Exams/Practice_Exam_5.md) under strict 120-minute timer (Target: $\ge 85\%$)
 
 ---
 

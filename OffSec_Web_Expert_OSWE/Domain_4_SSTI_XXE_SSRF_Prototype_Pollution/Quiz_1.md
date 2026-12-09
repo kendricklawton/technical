@@ -6,70 +6,70 @@
 
 **Q1.** Which line is the SSTI sink?
 
-- A. `return render_template_string("Hi " + request.args['name'])`
+- A. `return render_template_string("Hi {{ name }}", name=request.args['name'])`
 - B. `return render_template("hi.html", name=request.args['name'])`
-- C. `return render_template_string("Hi {{ name }}", name=request.args['name'])`
+- C. `return render_template_string("Hi " + request.args['name'])`
 - D. `return "Hi " + escape(request.args['name'])`
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Concatenating user input into the template *source* makes it compile as template code. B and C pass `name` as a bound variable (data); D escapes and returns a plain string (XSS concern, not SSTI).
+**C.** Concatenating user input into the template *source* makes it compile as template code. A and B pass `name` as a bound variable (data); D escapes and returns a plain string (XSS concern, not SSTI).
 </details>
 
 ---
 
 **Q2.** `{{7*7}}` returns `49` and `${7*7}` is echoed literally. Which engine family, and what does that tell you?
 
-- A. A `{{ }}` engine (Jinja2/Twig); pursue its specific RCE escalation.
-- B. A `${ }` engine (Freemarker); pursue `Execute`.
+- A. A `${ }` engine (Freemarker); pursue `Execute`.
+- B. A `{{ }}` engine (Jinja2/Twig); pursue its specific RCE escalation.
 - C. A NoSQL injection point, not a template at all.
 - D. A reflected XSS sink only.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `{{7*7}}` evaluating while `${7*7}` is literal indicates the `{{ }}` family (Jinja2/Twig). It is not Freemarker (B), NoSQL (C), or mere XSS (D) — server-side arithmetic evaluated.
+**B.** `{{7*7}}` evaluating while `${7*7}` is literal indicates the `{{ }}` family (Jinja2/Twig). It is not Freemarker (A), NoSQL (C), or mere XSS (D) — server-side arithmetic evaluated.
 </details>
 
 ---
 
 **Q3.** In Jinja2, why does `''.__class__.__mro__[1].__subclasses__()` help reach RCE?
 
-- A. It walks to `object` and lists loaded subclasses, letting you pick one that exposes OS functionality.
-- B. It decrypts the Flask secret key stored in every string.
+- A. It decrypts the Flask secret key stored in every string.
+- B. It walks to `object` and lists loaded subclasses, letting you pick one that exposes OS functionality.
 - C. It overflows the template compiler to run shellcode.
 - D. It disables autoescaping so payloads run as commands.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `__class__`→`__mro__`→`__subclasses__()` enumerates classes; one typically exposes `os` (via constructor or `__globals__`) for `popen`/`system`. It is not key decryption (B), an overflow (C), or autoescape (D).
+**B.** `__class__`→`__mro__`→`__subclasses__()` enumerates classes; one typically exposes `os` (via constructor or `__globals__`) for `popen`/`system`. It is not key decryption (A), an overflow (C), or autoescape (D).
 </details>
 
 ---
 
 **Q4.** A Java app evaluates `${7*7}` to 49 in a Freemarker template built from user input. Which utility reaches command execution?
 
-- A. `freemarker.template.utility.Execute`, invoked to run an OS command.
+- A. `DocumentBuilderFactory`, to parse an external entity.
 - B. `java.util.Random`, seeded to predict a token.
 - C. `ObjectInputStream.readObject`, to deserialise a gadget.
-- D. `DocumentBuilderFactory`, to parse an external entity.
+- D. `freemarker.template.utility.Execute`, invoked to run an OS command.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Freemarker's `Execute` utility runs OS commands from a template. The others are PRNG (B), deserialization (C), and XML parsing (D) — different classes entirely.
+**D.** Freemarker's `Execute` utility runs OS commands from a template. The others are PRNG (B), deserialization (C), and XML parsing (A) — different classes entirely.
 </details>
 
 ---
 
 **Q5.** Why is identifying the SSTI sink a white-box advantage over black-box fuzzing?
 
-- A. You can see exactly where user input is concatenated into a template and which engine compiles it.
+- A. Reading source changes the server's rendering behaviour.
 - B. Source code automatically disables the template sandbox.
 - C. Black-box testing cannot send `{{7*7}}`.
-- D. Reading source changes the server's rendering behaviour.
+- D. You can see exactly where user input is concatenated into a template and which engine compiles it.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The source pinpoints the concatenation sink and the engine, so you skip guessing. Source does not disable sandboxes (B); black-box can send probes (C) but cannot see the sink; reading source is passive (D).
+**D.** The source pinpoints the concatenation sink and the engine, so you skip guessing. Source does not disable sandboxes (B); black-box can send probes (C) but cannot see the sink; reading source is passive (A).
 </details>
 
 ---
@@ -104,12 +104,12 @@
 
 **Q8.** Which remediation correctly addresses SSTI?
 
-- A. Never build templates from user input; pass data as bound context and use logic-less/sandboxed templates.
+- A. Deploy a WAF blocking `{{` and `}}` as the primary control.
 - B. HTML-encode the output so the template cannot evaluate input.
-- C. Deploy a WAF blocking `{{` and `}}` as the primary control.
+- C. Never build templates from user input; pass data as bound context and use logic-less/sandboxed templates.
 - D. Upgrade the template engine to the latest version.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The root cause is compiling user input as a template; bind data and avoid user-authored templates. Output encoding (B) addresses XSS after evaluation; a WAF (C) is bypassable mitigation; upgrading (D) does not stop user-controlled template compilation.
+**C.** The root cause is compiling user input as a template; bind data and avoid user-authored templates. Output encoding (B) addresses XSS after evaluation; a WAF (A) is bypassable mitigation; upgrading (D) does not stop user-controlled template compilation.
 </details>

@@ -63,7 +63,7 @@ A distributed ransomware attack compromises multiple EC2 instances within a priv
 A public-facing Application Load Balancer is targeted by a distributed HTTP flood attack sending 50,000 requests per second from dynamically changing IP addresses. AWS WAF rate-limiting rules are overwhelmed. The security team needs an automated pipeline that analyzes ALB access logs or WAF logs in real time, identifies attacking IPs generating $> 2,000$ requests within 1 minute, and automatically adds those IP addresses to an **AWS WAF IP Set** configured with a `BLOCK` action.
 
 **Which architecture satisfies this real-time dynamic mitigation requirement with MINIMAL latency?**
-- A. Stream WAF or ALB logs to an **Amazon Kinesis Data Firehose** delivery stream, process records in real time using an **AWS Lambda data transformation function** that tracks request counts per IP in Amazon ElastiCache for Redis, and invoke `wafv2:UpdateIPSet` via the AWS SDK to block offenders dynamically.
+- A. Stream WAF or ALB logs to an **Amazon Data Firehose** delivery stream, process records in real time using an **AWS Lambda data transformation function** that tracks request counts per IP in Amazon ElastiCache for Redis, and invoke `wafv2:UpdateIPSet` via the AWS SDK to block offenders dynamically.
 - B. Run an Amazon Athena query against S3 logs every 10 minutes and manually export the results to an Excel spreadsheet.
 - C. Configure a CloudWatch Metric Filter on ALB 4xx errors and attach an alarm that executes `aws ec2 stop-instances`.
 - D. Deploy AWS Shield Advanced and open an emergency support ticket with the AWS Shield Response Team (SRT).
@@ -165,7 +165,7 @@ Network Access Control Lists (NACLs) operate at the subnet boundary and evaluate
 **Answer:** A  
 **Explanation:** 
 For high-rate real-time threat mitigation:
-- Streaming WAF or ALB logs directly into **Amazon Kinesis Data Firehose** provides continuous, sub-minute telemetry ingestion.
+- Streaming WAF or ALB logs directly into **Amazon Data Firehose** provides continuous, sub-minute telemetry ingestion.
 - An inline AWS Lambda function or a Kinesis stream consumer inspects incoming request records in real time, tracking client IP request frequencies using an in-memory key-value store (like Amazon ElastiCache for Redis).
 - When an IP exceeds 2,000 requests/minute, the Lambda function invokes the AWS WAF API `UpdateIPSet` to add the malicious IP address to an IP Set associated with a WAF `Block` rule.
 - Batch polling tools like Amazon Athena (Option B) introduce 10–15 minute delays that are far too slow for real-time flood defense.

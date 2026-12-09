@@ -53,7 +53,7 @@ flowchart LR
 
 * **ReadWriteOncePod (`RWOP`)**
   * **Mount Capability:** Mounted as read-write by a **single Pod across the entire cluster**. Guarantees that only one Pod can ever write to the volume at any given time.
-  * **Backends:** Modern CSI drivers supporting Kubernetes v1.27+ GA `ReadWriteOncePod`.
+  * **Backends:** CSI drivers that support the `ReadWriteOncePod` access mode (GA since Kubernetes v1.29; CSI-only).
 
 ### 1.3 Reclaim Policies & The `Released` PV Re-Binding Playbook
 

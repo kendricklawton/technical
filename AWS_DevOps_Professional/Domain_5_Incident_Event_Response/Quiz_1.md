@@ -146,7 +146,7 @@ A high-scale telemetry ingestion platform streams IoT sensor state changes throu
 
 **Which serverless architecture replaces this custom polling glue code with the LEAST operational overhead?**
 - A. Configure an **Amazon EventBridge Pipe**: Set the Source to the DynamoDB Stream, define a **Filter Pattern** matching temperature threshold breaches, configure an **Enrichment** step referencing an AWS Lambda function or API Destination to fetch geolocation data, and set the Target to the Amazon SQS queue.
-- B. Configure an Amazon Kinesis Data Firehose delivery stream reading from DynamoDB Streams, routing records through an AWS Lambda transformation before writing to SQS.
+- B. Configure an Amazon Data Firehose delivery stream reading from DynamoDB Streams, routing records through an AWS Lambda transformation before writing to SQS.
 - C. Deploy an Amazon EventBridge custom event bus that subscribes to DynamoDB Streams via an EventBridge rule, using input transformers for enrichment.
 - D. Configure Amazon SQS to poll DynamoDB Streams directly using native SQS stream triggers with dead-letter queue routing.
 
@@ -164,12 +164,12 @@ An international financial enterprise requires an Active-Passive event ingestion
 
 ---
 
-### Question 14: Interactive Incident Remediation via AWS Chatbot in Slack
+### Question 14: Interactive Incident Remediation via Amazon Q Developer in chat applications in Slack
 
 During a production database failover incident, an incident commander needs to query Amazon CloudWatch metrics, view current RDS cluster status, and invoke an approved AWS Systems Manager Automation runbook (`AWS-RestartDBInstance`) directly from a dedicated Slack incident triage channel without logging into the AWS Management Console.
 
 **How should this ChatOps integration be configured securely?**
-- A. Configure **AWS Chatbot** integrated with the Slack workspace and channel, subscribed to the incident Amazon SNS topic, and assign an IAM Role to the Chatbot channel with least-privilege permissions permitting `cloudwatch:GetMetricData`, `rds:DescribeDBClusters`, and `ssm:StartAutomationExecution`.
+- A. Configure **Amazon Q Developer in chat applications** integrated with the Slack workspace and channel, subscribed to the incident Amazon SNS topic, and assign an IAM Role to the Chatbot channel with least-privilege permissions permitting `cloudwatch:GetMetricData`, `rds:DescribeDBClusters`, and `ssm:StartAutomationExecution`.
 - B. Build a custom Slack bot application hosted on an EC2 instance that stores AWS administrator credentials in environment variables and executes shell commands.
 - C. Configure an Amazon API Gateway endpoint that receives Slack outgoing webhooks, verifies incoming tokens, and calls AWS STS to generate long-lived root access keys.
 - D. Use Amazon EventBridge API Destinations to poll Slack channel messages every 5 seconds and invoke Lambda functions to parse CLI commands.
@@ -281,10 +281,10 @@ The native AWS SQS DLQ Redrive feature moves all messages back to the source que
 
 ---
 
-### Question 14: Interactive Incident Remediation via AWS Chatbot in Slack
+### Question 14: Interactive Incident Remediation via Amazon Q Developer in chat applications in Slack
 **Answer:** A  
 **Explanation:**  
-**AWS Chatbot** provides secure, interactive ChatOps integration with Slack and Microsoft Teams. By mapping IAM roles with least-privilege permissions to specific Slack channels, incident responders can run AWS CLI read commands (`describe`, `get`) and trigger approved AWS Systems Manager Automation runbooks (`AWS-RestartDBInstance`) directly from chat, facilitating rapid collaborative incident response.
+**Amazon Q Developer in chat applications** provides secure, interactive ChatOps integration with Slack and Microsoft Teams. By mapping IAM roles with least-privilege permissions to specific Slack channels, incident responders can run AWS CLI read commands (`describe`, `get`) and trigger approved AWS Systems Manager Automation runbooks (`AWS-RestartDBInstance`) directly from chat, facilitating rapid collaborative incident response.
 
 ---
 

@@ -416,33 +416,40 @@ If corporate security prohibits NAT Gateways (`0.0.0.0/0`), your private subnet 
 The CodeBuild Service Role requires EC2 ENI lifecycle permissions, or the build immediately fails before `INSTALL` phase:
 ```json
 {
-  "Effect": "Allow",
-  "Action": [
-    "ec2:CreateNetworkInterface",
-    "ec2:DescribeDhcpOptions",
-    "ec2:DescribeNetworkInterfaces",
-    "ec2:DeleteNetworkInterface",
-    "ec2:DescribeSubnets",
-    "ec2:DescribeSecurityGroups",
-    "ec2:DescribeVpcs"
-  ],
-  "Resource": "*"
-},
-{
-  "Effect": "Allow",
-  "Action": ["ec2:CreateNetworkInterfacePermission"],
-  "Resource": "arn:aws:ec2:us-east-1:111111111111:network-interface/*",
-  "Condition": {
-    "StringEquals": {
-      "ec2:AuthorizedService": "codebuild.amazonaws.com"
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CodeBuildVpcEniLifecycle",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateNetworkInterface",
+        "ec2:DescribeDhcpOptions",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DeleteNetworkInterface",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeVpcs"
+      ],
+      "Resource": "*"
     },
-    "ArnEquals": {
-      "ec2:Subnet": [
-        "arn:aws:ec2:us-east-1:111111111111:subnet/subnet-private1",
-        "arn:aws:ec2:us-east-1:111111111111:subnet/subnet-private2"
-      ]
+    {
+      "Sid": "CodeBuildEniPermissionScopedToPrivateSubnets",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateNetworkInterfacePermission"],
+      "Resource": "arn:aws:ec2:us-east-1:111111111111:network-interface/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:AuthorizedService": "codebuild.amazonaws.com"
+        },
+        "ArnEquals": {
+          "ec2:Subnet": [
+            "arn:aws:ec2:us-east-1:111111111111:subnet/subnet-private1",
+            "arn:aws:ec2:us-east-1:111111111111:subnet/subnet-private2"
+          ]
+        }
+      }
     }
-  }
+  ]
 }
 ```
 

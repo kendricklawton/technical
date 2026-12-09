@@ -48,7 +48,7 @@ flowchart TD
 | **Hallucination Mitigation** | Low (relies on parametric memory unless context is explicitly injected). | **Very High** (provides explicit passages, citations, and grounding checks). | **Low / Negative** (SFT teaches form/behavior; using SFT to inject facts often increases confident hallucinations). | Moderate for domain concepts, but still requires RAG for specific factual retrieval and citations. | Matches Teacher's task reliability on narrow distributions; still requires RAG for dynamic facts. |
 | **Access Control (ACLs)** | Enforced by application before prompt assembly. | **Granular** (enforced at query time via vector metadata pre-filtering per tenant/role). | Coarse (model weights encode all training data; cannot isolate tenant data inside weights). | Coarse (all training data is baked into model parameters). | Coarse (Student weights encode Teacher knowledge across the training set). |
 | **Inference Cost Profile** | On-Demand or Cris token pricing; high input token cost if few-shot prompts are massive (mitigated via **Prompt Caching**). | Embedding API cost + Vector DB hourly/OCU cost + extra retrieved input tokens per call. | **Requires Provisioned Throughput (Model Units)** billed hourly on Bedrock (plus custom model storage). | **Requires Provisioned Throughput (Model Units)** billed hourly on Bedrock (plus high training compute cost). | **Requires Provisioned Throughput** for the Student model, OR drastically lowers per-unit compute vs. Teacher. |
-| **Latency Profile** | Baseline FM latency (TTFT increases with prompt length). | Higher (Embedding query ~20–50ms + Vector Search ~10–100ms + Reranker ~50–150ms + FM TTFT). | Lower than huge few-shot prompts (shorter system prompts needed). | Same as base model architecture of equivalent parameter count. | **Lowest** (e.g., distilling Claude 3.5 Sonnet or Nova Premier into Nova Micro / Haiku reduces latency by 60–80%). |
+| **Latency Profile** | Baseline FM latency (TTFT increases with prompt length). | Higher (Embedding query ~20–50ms + Vector Search ~10–100ms + Reranker ~50–150ms + FM TTFT). | Lower than huge few-shot prompts (shorter system prompts needed). | Same as base model architecture of equivalent parameter count. | **Lowest** (e.g., distilling Claude Sonnet 4.6 or Nova Premier into Nova Micro / Haiku reduces latency by 60–80%). |
 
 > [!IMPORTANT]
 > **Exam Trap Alert — "Fine-Tuning for Dynamic Facts":** Whenever an exam scenario states that an enterprise needs a model to answer questions about *daily updated policies, quarterly financial filings, or customer-specific records with citations*, **Fine-Tuning and Continued Pre-Training are ALWAYS incorrect** as standalone solutions. Model weights cannot enforce row-level security or cite mutable documents. Always select **RAG** (or **CPT/Fine-Tuning + RAG** if both proprietary domain language and dynamic factual lookup are required).
@@ -60,10 +60,10 @@ flowchart TD
 Modern enterprise GenAI workloads span multiple input and output modalities. You must match the right FM family and preprocessing pipeline to the data modality:
 
 1. **Text-Only Generation & Reasoning**:
-   - *High-Complexity Reasoning, Code Generation, Agentic Planning*: Anthropic Claude 3.5 Sonnet v2 / Claude 3.7 Sonnet, Amazon Nova Pro / Nova Premier, DeepSeek-R1, Meta Llama 3.3 70B / Llama 3.1 405B.
-   - *Low-Latency, High-Volume Classification, Summarization, Routing*: Amazon Nova Micro (text-only, ultra-fast), Anthropic Claude 3.5 Haiku, Meta Llama 3.2 3B/1B, Mistral Small.
+   - *High-Complexity Reasoning, Code Generation, Agentic Planning*: Anthropic Claude Sonnet 4.6 / Claude Opus 4.6 (and newer Claude Sonnet 5.5 / Opus 5.5), Amazon Nova Pro / Nova Premier, DeepSeek-R1, Meta Llama 3.3 70B / Llama 3.1 405B.
+   - *Low-Latency, High-Volume Classification, Summarization, Routing*: Amazon Nova Micro (text-only, ultra-fast), Anthropic Claude Haiku 4.5, Meta Llama 3.2 3B/1B, Mistral Small.
 2. **Multimodal Vision & Document Understanding (Text + Images/PDFs/Video)**:
-   - *Native Multimodal FMs*: **Amazon Nova Lite** and **Amazon Nova Pro** accept text, images, and **video** inputs natively in the Bedrock Converse API (either via raw bytes up to payload limits or direct S3 URI references). **Anthropic Claude 3.5 Sonnet / Haiku** accept up to 20 images or native PDF pages per request to interpret charts, schematics, and handwritten forms without external OCR loss.
+   - *Native Multimodal FMs*: **Amazon Nova Lite** and **Amazon Nova Pro** accept text, images, and **video** inputs natively in the Bedrock Converse API (either via raw bytes up to payload limits or direct S3 URI references). **Anthropic Claude Sonnet 4.6 / Haiku** accept up to 20 images or native PDF pages per request to interpret charts, schematics, and handwritten forms without external OCR loss.
    - *When to use Native Multimodal FM vs. Textract*: If visual layout, spatial relationships in engineering diagrams, or chart trend lines are central to reasoning, pass the image/PDF directly to a multimodal FM (or use **Bedrock Data Automation**). If processing millions of standardized invoices/W-2 forms for deterministic key-value extraction into a relational database at minimum cost, use **Amazon Textract** (`AnalyzeExpense` / `AnalyzeDocument`).
 3. **Dense & Multimodal Embeddings**:
    - **Amazon Titan Text Embeddings V2**: Supports configurable output dimensions (**1024, 512, or 256**), up to 8,192 input tokens, normalized vectors by default, and multilingual retrieval. Lowering dimensions from 1024 to 512 or 256 reduces vector storage footprint and memory bandwidth by 50–75% while retaining ~97–99% retrieval accuracy (Matryoshka Representation Learning).
@@ -79,7 +79,7 @@ When designing production systems, you must reconcile four competing constraints
 
 - **Time to First Token (TTFT) vs. End-to-End Latency**:
   - TTFT is dominated by **input prompt processing (prefill phase)** and network/retrieval overhead. Long system prompts (e.g., 20,000 tokens of instructions and few-shot examples) cause high TTFT.
-  - **Mitigation**: Enable **Amazon Bedrock Prompt Caching** (supported on Claude 3.5 Sonnet/Haiku, Claude 3.7 Sonnet, and Amazon Nova models), which caches the KV-cache prefix of static system prompts, tools, and large document contexts for 5 minutes—reducing TTFT by up to 85% and cached input token costs by up to 90%.
+  - **Mitigation**: Enable **Amazon Bedrock Prompt Caching** (supported on current Claude models such as Claude Sonnet 4.6 and Claude Haiku 4.5, and on Amazon Nova models), which caches the KV-cache prefix of static system prompts, tools, and large document contexts for 5 minutes—reducing TTFT by up to 85% and cached input token costs by up to 90%.
   - Use `ConverseStream` (`InvokeModelWithResponseStream`) so end users perceive sub-second responsiveness even when total output generation takes 10+ seconds.
 - **Throughput Scaling & Quota Management**:
   - Standard **On-Demand** mode enforces regional account-level quotas measured in **Requests Per Minute (RPM)** and **Tokens Per Minute (TPM)**.
@@ -131,7 +131,7 @@ flowchart LR
 - **Best Practice Pipeline**: Run **CPT** on unlabeled domain corpus $\rightarrow$ Run **SFT** on instruction-response pairs to restore instruction-following fidelity $\rightarrow$ Connect to **Bedrock Knowledge Base (RAG)** for live factual citations.
 
 #### C. Amazon Bedrock Model Distillation
-- **Architecture**: Automates the knowledge transfer from a large, highly capable **Teacher model** (e.g., `anthropic.claude-3-5-sonnet-20241022-v2:0` or `amazon.nova-premier-v1:0`) to a smaller, faster, lower-cost **Student model** (e.g., `anthropic.claude-3-5-haiku-20241022-v1:0`, `amazon.nova-micro-v1:0`, or `amazon.nova-lite-v1:0`).
+- **Architecture**: Automates the knowledge transfer from a large, highly capable **Teacher model** (e.g., `anthropic.claude-sonnet-4-6` or `amazon.nova-premier-v1:0`) to a smaller, faster, lower-cost **Student model** (e.g., `anthropic.claude-haiku-4-5-20251001-v1:0`, `amazon.nova-micro-v1:0`, or `amazon.nova-lite-v1:0`).
 - **Two Data Input Modes for Distillation**:
   1. **S3 Prompt Dataset**: Provide a JSONL file containing only prompts (or prompt-response pairs), and Bedrock automatically invokes the Teacher model to synthesize high-quality completions, applies proprietary data augmentation/synthesis, and fine-tunes the Student model.
   2. **Bedrock Model Invocation Logs**: Point the distillation job directly at your historical **Amazon Bedrock Model Invocation Logs** stored in Amazon S3, optionally filtering by `RequestMetadata` key-value pairs so only production traffic for a specific use case is distilled.
@@ -155,7 +155,7 @@ flowchart LR
 
 | Feature | On-Demand (Single Region) | Cross-Region Inference (CRIS) | Provisioned Throughput |
 | :--- | :--- | :--- | :--- |
-| **Model Identifier** | Base Model ID (e.g., `anthropic.claude-3-5-sonnet-20241022-v2:0`) | **Inference Profile ID / ARN** with geographic prefix (e.g., `us.anthropic.claude-3-5-sonnet-20241022-v2:0` or `eu.amazon.nova-pro-v1:0`) | **Provisioned Model ARN** created via `CreateProvisionedModelThroughput` |
+| **Model Identifier** | Base Model ID (e.g., `anthropic.claude-sonnet-4-6`) | **Inference Profile ID / ARN** with geographic prefix (e.g., `us.anthropic.claude-sonnet-4-6` or `eu.amazon.nova-pro-v1:0`) | **Provisioned Model ARN** created via `CreateProvisionedModelThroughput` |
 | **Capacity & Traffic Routing** | Routed strictly within the single AWS Region where the API call is made. | Dynamically routes across multiple AWS Regions within the geography (`us.*`, `eu.*`, `apac.*`) based on real-time capacity availability. | Dedicated, reserved compute capacity in a single specified AWS Region measured in **Model Units (MUs)**. |
 | **Quota & Burst Behavior** | Standard regional RPM/TPM quotas; prone to `ThrottlingException` (HTTP 429) during sudden traffic spikes. | Provides up to **2x higher burst quotas** and seamless failover across peer regions during regional capacity contention. | **Guaranteed throughput** (fixed input + output tokens per minute per Model Unit) with **zero noisy-neighbor throttling**. |
 | **Pricing Structure** | Standard per-token pricing; zero idle cost. | **Same per-token price as On-Demand** in the source (calling) region; zero additional routing fee! | Fixed **hourly charge per Model Unit** (No-commitment, 1-month commitment, or 6-month commitment tiers) whether used or idle. |
@@ -243,7 +243,7 @@ def invoke_with_cris_and_prompt_caching(
     checkpoints on both the system prompt and static context block.
     """
     response = bedrock_runtime.converse(
-        modelId="us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        modelId="us.anthropic.claude-sonnet-4-6",
         system=[
             {"text": system_instructions},
             {"cachePoint": {"type": "default"}},
@@ -319,7 +319,7 @@ flowchart LR
 - **Standard Output vs. Custom Output (Blueprints)**:
   - **Standard Output**: Converts complex documents into clean, layout-aware Markdown or text, extracts tables, generates natural language descriptions of embedded figures/charts, and produces scene-by-scene video descriptions, transcripts, and audio summaries.
   - **Blueprints (Custom Output)**: Allows you to define a strict schema of fields, data types, and natural-language extraction instructions (or select from pre-built AWS blueprints for W-2s, bank statements, passports, medical claims). BDA outputs validated JSON along with **field-level confidence scores** and **visual grounding coordinates (bounding boxes)** for human-in-the-loop (Amazon A2I) review when confidence falls below a threshold.
-- **Native Integration with Bedrock Knowledge Bases**: When configuring a Bedrock Knowledge Base data source, you can select **Bedrock Data Automation** (or **Foundation Models for parsing**, such as Claude 3.5 Sonnet / Nova Pro) instead of the default text parser to accurately extract embedded charts, nested tables, and complex layouts from PDFs.
+- **Native Integration with Bedrock Knowledge Bases**: When configuring a Bedrock Knowledge Base data source, you can select **Bedrock Data Automation** (or **Foundation Models for parsing**, such as Claude Sonnet 4.6 / Nova Pro) instead of the default text parser to accurately extract embedded charts, nested tables, and complex layouts from PDFs.
 
 #### Deep Dive: AWS Glue & Amazon EMR Spark for Corpus Preparation (CPT & SFT)
 When preparing multi-terabyte datasets for Continued Pre-Training (CPT) or Fine-Tuning, raw enterprise data suffers from near-duplicate boilerplate, PII leakage, toxic content, and schema drift:
@@ -468,7 +468,7 @@ Why do production RAG pipelines retrieve $K = 25\text{–}100$ documents from th
 | **Attention Mechanism** | Encodes the **Query** and **Document** independently into fixed-size vectors. No token-level cross-attention occurs between query tokens and document tokens! | Concatenates `[CLS] Query [SEP] Document [SEP]` and runs **full self-attention across every query token and every document token simultaneously**. |
 | **Computational Complexity** | **Pre-computable** for all documents at ingestion time; query time is sub-linear $O(\log N)$ via HNSW. | **Cannot be pre-computed**; must evaluate query+document pairs dynamically at query time ($O(K)$ forward passes). |
 | **Retrieval Goal** | Maximize **Recall@K** (rapidly narrow 10 million chunks down to 50 plausible candidates in <30ms). | Maximize **Precision@N / NDCG@N** (identify the exact 5 chunks that directly answer the nuanced query). |
-| **Cost Impact on Downstream FM** | Passing all 50 chunks directly to Claude 3.5 Sonnet or Nova Pro wastes input tokens and triggers the **"Lost in the Middle" phenomenon** (degraded reasoning over noisy context). | Filtering 50 chunks down to 5 high-precision chunks **reduces downstream FM input token costs by up to 80–90%** and boosts answer accuracy. |
+| **Cost Impact on Downstream FM** | Passing all 50 chunks directly to Claude Sonnet 4.6 or Nova Pro wastes input tokens and triggers the **"Lost in the Middle" phenomenon** (degraded reasoning over noisy context). | Filtering 50 chunks down to 5 high-precision chunks **reduces downstream FM input token costs by up to 80–90%** and boosts answer accuracy. |
 
 ---
 
@@ -645,9 +645,10 @@ flowchart LR
 Prompting an FM with *"Please respond only in valid JSON"* frequently fails in production because models prepend conversational filler (`"Here is the JSON you requested:\n\`\`\`json..."`) or hallucinate invalid JSON keys.
 
 **The Production Pattern on Amazon Bedrock**:
-To enforce strict **JSON Schema adherence** across Anthropic Claude 3.x and Amazon Nova models in the **Bedrock Converse API**:
+To enforce strict **JSON Schema adherence** across Anthropic Claude and Amazon Nova models in the **Bedrock Converse API**:
 1. Define your target output structure as a **JSON Schema** inside a single tool definition in `toolConfig.tools[].toolSpec.inputSchema.json`.
-2. Force the model to invoke that exact tool by setting `toolConfig.toolChoice = {"tool": {"name": "<your_tool_name>"}}`!
+2. Force the model to invoke that exact tool by setting `toolConfig.toolChoice = {"tool": {"name": "<your_tool_name>"}}`. This works on Claude Sonnet 4.6, Claude Haiku 4.5 and Nova models.
+3. Newer Claude models (Claude Opus 5.5, Claude Sonnet 5.5) reject forced tool choice with a `ValidationException`. On those, use native structured outputs (a JSON Schema output format) or keep `toolChoice` on `auto`, mark the tool `strict`, and name the tool in the prompt.
 3. Extract the guaranteed schema-validated JSON dictionary directly from `response["output"]["message"]["content"][0]["toolUse"]["input"]`.
 
 ---
@@ -658,7 +659,7 @@ To enforce strict **JSON Schema adherence** across Anthropic Claude 3.x and Amaz
   - Prompting the model to think step-by-step inside XML tags (e.g., `<thinking>...</thinking><answer>...</answer>`) before emitting the final response.
   - You can parse out the `<thinking>` block in application code so the end user only sees `<answer>`, while preserving the intermediate autoregressive tokens that allow the transformer attention heads to resolve multi-step arithmetic, logic, or policy checks.
 - **Extended Thinking (Reasoning Models on Bedrock)**:
-  - Supported on models such as **Anthropic Claude 3.7 Sonnet**, **Claude Sonnet 4 / Opus 4**, and **DeepSeek-R1**.
+  - Manual `budget_tokens` thinking is the mechanism on **Anthropic Claude Haiku 4.5**; on **Claude Sonnet 4.6 / Opus 4.6** it still works but is deprecated in favour of adaptive thinking (`{"type": "adaptive"}`, depth set with `effort`), and **Claude Opus 4.7+ / Sonnet 5+** reject `budget_tokens`. DeepSeek-R1 always reasons.
   - Allocates a dedicated **`budget_tokens`** (e.g., `4096` to `32000` tokens) in `additionalModelRequestFields.thinking` where the model performs deep internal search, self-correction, and hypothesis testing inside a dedicated `reasoningContent` block before producing the final answer.
   - **Crucial API Constraints**:
     1. `budget_tokens` must be strictly less than `maxTokens`.
@@ -726,7 +727,7 @@ def extract_structured_contract_metadata(contract_text: str) -> Dict[str, Any]:
     }
 
     response = bedrock_runtime.converse(
-        modelId="us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        modelId="us.anthropic.claude-sonnet-4-6",
         system=[
             {
                 "text": (

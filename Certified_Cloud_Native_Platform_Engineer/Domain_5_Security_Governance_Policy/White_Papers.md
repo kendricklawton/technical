@@ -19,7 +19,7 @@
 
 ### 2.1 Policy-As-Code Rollout Strategy (Audit $\rightarrow$ Warn $\rightarrow$ Enforce)
 Applying a new restrictive admission policy directly in `Enforce` mode can inadvertently break critical cluster components or disrupt rolling deployments:
-1. **Phase 1: Audit Mode (`validationFailureAction: Audit` / `enforcementAction: dryrun`).** Run the policy for 14 days. Inspect policy violation reports (`PolicyReport` CRDs in Kyverno or Gatekeeper audit metrics) to identify all non-compliant workloads.
+1. **Phase 1: Audit Mode (Kyverno `validationActions: [Audit]` / Gatekeeper `enforcementAction: dryrun`).** Run the policy for 14 days. Inspect policy violation reports (`PolicyReport` CRDs in Kyverno or Gatekeeper audit metrics) to identify all non-compliant workloads.
 2. **Phase 2: Warning Mode (`warn`).** Deliver immediate feedback to developers on `kubectl apply` or in CI pull request checks without blocking admission.
 3. **Phase 3: Enforce Mode (`Enforce` / `deny`).** Block non-compliant resources at admission time.
 4. **Policy Exceptions (`PolicyException` CRD):** Never add ad-hoc exclusions into the main policy YAML. Maintain an explicit exception registry with mandatory expiration dates and ticket tracking.

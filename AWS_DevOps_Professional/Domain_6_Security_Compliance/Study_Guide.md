@@ -502,38 +502,48 @@ This is one of the **most heavily tested topics** on the DOP-C02 exam.
 - **Symptom:** An IAM administrator in `Account B` can manually run `aws ec2 run-instances` using `Account A`'s shared encrypted AMI without issue, **but when an EC2 Auto Scaling Group in `Account B` tries to launch the exact same AMI, the instance immediately terminates with `Client.InternalError: Client error on launch`!**
 - **Root Cause:** When you manually call `ec2:RunInstances`, your own IAM User/Role credentials are used to call KMS. However, when an **EC2 Auto Scaling Group** in `Account B` launches instances asynchronously, the call is made by `Account B`'s **Auto Scaling Service-Linked Role**:
   `arn:aws:iam::<ACCOUNT_B_ID>:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling`
-- **Solution:** In `Account A`'s KMS CMK Key Policy, you must explicitly grant `kms:Decrypt`, `kms:GenerateDataKeyWithoutPlaintext`, `kms:ReEncrypt*`, `kms:DescribeKey`, and **`kms:CreateGrant`** to `arn:aws:iam::<ACCOUNT_B_ID>:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling`!
+- **Solution (the documented two-step pattern):**
+  1. In `Account A`'s customer managed key policy, allow `Account B` (its root principal, which delegates to Account B's IAM) to use the key and to create grants.
+  2. From `Account B`, create a KMS **grant** for Account B's Auto Scaling service-linked role. The key policy in Account A cannot be edited by Account B, and service-linked roles cannot have identity policies attached, so the grant is how the SLR gets permission.
+
+Key policy statements in `Account A` (key `arn:aws:kms:us-east-1:111111111111:key/1a2b3c4d-5e6f-1a2b-3c4d-5e6f1a2b3c4d`):
 
 ```json
 {
-  "Sid": "AllowAccountBAutoScalingServiceLinkedRoleUseOfKey",
-  "Effect": "Allow",
-  "Principal": {
-    "AWS": "arn:aws:iam::222222222222:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling"
-  },
-  "Action": [
-    "kms:Encrypt",
-    "kms:Decrypt",
-    "kms:ReEncrypt*",
-    "kms:GenerateDataKey*",
-    "kms:DescribeKey"
-  ],
-  "Resource": "*"
-},
-{
-  "Sid": "AllowAccountBAutoScalingServiceLinkedRoleCreateGrant",
-  "Effect": "Allow",
-  "Principal": {
-    "AWS": "arn:aws:iam::222222222222:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling"
-  },
-  "Action": "kms:CreateGrant",
-  "Resource": "*",
-  "Condition": {
-    "Bool": {
-      "kms:GrantIsForAWSResource": "true"
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowExternalAccount222222222222UseOfKey",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::222222222222:root" },
+      "Action": [
+        "kms:Encrypt",
+        "kms:Decrypt",
+        "kms:ReEncrypt*",
+        "kms:GenerateDataKey*",
+        "kms:DescribeKey"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowExternalAccount222222222222CreateGrant",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::222222222222:root" },
+      "Action": "kms:CreateGrant",
+      "Resource": "*"
     }
-  }
+  ]
 }
+```
+
+Grant created from `Account B` (the caller needs `kms:CreateGrant` on the key in its own IAM policy):
+
+```bash
+aws kms create-grant \
+  --region us-east-1 \
+  --key-id arn:aws:kms:us-east-1:111111111111:key/1a2b3c4d-5e6f-1a2b-3c4d-5e6f1a2b3c4d \
+  --grantee-principal arn:aws:iam::222222222222:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling \
+  --operations Encrypt Decrypt ReEncryptFrom ReEncryptTo GenerateDataKey GenerateDataKeyWithoutPlaintext DescribeKey CreateGrant
 ```
 
 ---
@@ -900,9 +910,16 @@ The AWS KMS **Encryption Context** is a set of key-value pairs containing contex
 - **Decryption Integrity:** To decrypt the ciphertext, the caller **must provide the exact same key-value pairs**. If the context mismatches or is omitted, decryption fails cryptographically.
 - **Access Control via Conditions:** Security administrators enforce tenant isolation in IAM and Key Policies using the `kms:EncryptionContext` condition key:
   ```json
-  "Condition": {
-    "StringEquals": {
-      "kms:EncryptionContext:department": "finance"
+  {
+    "Sid": "FinanceAppDecryptOnlyFinanceContext",
+    "Effect": "Allow",
+    "Principal": { "AWS": "arn:aws:iam::111111111111:role/FinanceApp" },
+    "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
+    "Resource": "*",
+    "Condition": {
+      "StringEquals": {
+        "kms:EncryptionContext:department": "finance"
+      }
     }
   }
   ```

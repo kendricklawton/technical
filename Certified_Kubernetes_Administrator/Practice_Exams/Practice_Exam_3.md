@@ -80,7 +80,7 @@
 
 ### Task 13: Troubleshoot Kube-Proxy Failure & Iptables Stalling (Weight: 6%)
 **Context:** `kubectl config use-context k8s`  
-**Scenario:** ClusterIP service traffic is failing on `node03`. Check `kube-proxy` daemonset logs, repair the corrupted IPVS/iptables ruleset, and verify proxy traffic routing.
+**Scenario:** ClusterIP service traffic is failing on `node03`. Check `kube-proxy` daemonset logs, repair the corrupted iptables/nftables ruleset, and verify proxy traffic routing.
 
 ---
 

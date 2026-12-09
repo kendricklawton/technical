@@ -216,7 +216,7 @@ def secure_rag_converse(
     combined_source = "\n---\n".join(safe_chunks)
 
     response = bedrock_runtime.converse(
-        modelId="anthropic.claude-3-5-sonnet-20241022-v2:0",
+        modelId="anthropic.claude-sonnet-4-6",
         system=[
             {
                 "text": (
@@ -289,7 +289,7 @@ import os
 bedrock_agent_runtime = boto3.client("bedrock-agent-runtime", region_name="us-east-1")
 
 KNOWLEDGE_BASE_ID = os.environ.get("KNOWLEDGE_BASE_ID", "KB12345678")
-MODEL_ARN = "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0"
+MODEL_ARN = "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6"
 GUARDRAIL_ID = os.environ.get("GUARDRAIL_ID", "gr-prod123456")
 GUARDRAIL_VERSION = os.environ.get("GUARDRAIL_VERSION", "1")
 
@@ -388,7 +388,7 @@ def lambda_handler(event: dict, context) -> dict:
 
 ### Scenario & Architecture
 Provision a zero-trust infrastructure stack in Terraform HCL that:
-1. Creates an AWS PrivateLink Interface VPC Endpoint for `com.amazonaws.us-east-1.bedrock-runtime` with private DNS enabled and a strict VPC Endpoint Policy allowing only `anthropic.claude-3-5-sonnet-20241022-v2:0` and `amazon.titan-embed-text-v2:0` for principals inside `o-prodorg999`.
+1. Creates an AWS PrivateLink Interface VPC Endpoint for `com.amazonaws.us-east-1.bedrock-runtime` with private DNS enabled and a strict VPC Endpoint Policy allowing only `anthropic.claude-sonnet-4-6` and `amazon.titan-embed-text-v2:0` for principals inside `o-prodorg999`.
 2. Creates a KMS Customer Managed Key (CMK) with automatic key rotation enabled and a least-privilege key policy granting `bedrock.amazonaws.com` encryption permissions scoped with `aws:SourceAccount` and `aws:SourceArn`.
 
 ```mermaid
@@ -476,7 +476,7 @@ resource "aws_vpc_endpoint" "bedrock_runtime" {
           "bedrock:ApplyGuardrail"
         ]
         Resource = [
-          "arn:aws:bedrock:${var.aws_region}::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
+          "arn:aws:bedrock:${var.aws_region}::foundation-model/anthropic.claude-sonnet-4-6",
           "arn:aws:bedrock:${var.aws_region}::foundation-model/amazon.titan-embed-text-v2:0",
           "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:guardrail/*"
         ]
@@ -691,7 +691,7 @@ def invoke_with_hitl_fallback(
     a2i_flow_arn: str
 ) -> dict:
     response = bedrock_runtime.converse(
-        modelId="anthropic.claude-3-5-sonnet-20241022-v2:0",
+        modelId="anthropic.claude-sonnet-4-6",
         messages=[
             {
                 "role": "user",

@@ -38,11 +38,14 @@ This is one of the highest-frequency troubleshooting scenarios on the exam:
 An engineer has configured an Amazon Bedrock Agent Action Group using an **OpenAPI 3.0 schema** (`apiSchema`) to handle RMA warranty claims via an AWS Lambda function (`RmaProcessorFn`). When a user asks the Agent to check claim `RMA-55201`, the engineer checks CloudWatch Logs for `RmaProcessorFn` and verifies that the Python handler executed without throwing any exceptions and returned the following dictionary:
 
 ```python
-return {
-    "statusCode": 200,
-    "headers": {"Content-Type": "application/json"},
-    "body": json.dumps({"rma_id": "RMA-55201", "status": "APPROVED"})
-}
+import json
+
+def lambda_handler(event, context):
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": json.dumps({"rma_id": "RMA-55201", "status": "APPROVED"})
+    }
 ```
 
 However, in the Bedrock Agent trace (`enableTrace=True`), the orchestration loop immediately fails with:
@@ -217,7 +220,7 @@ Amazon API Gateway REST APIs and HTTP APIs enforce a synchronous integration tim
 ---
 
 ### Question 7
-A high-volume B2C travel assistant calls `bedrock_runtime.converse` using the regional model ID `anthropic.claude-3-5-sonnet-20241022-v2:0` in `us-east-1`. During a flash sale, traffic spikes $3\times$, and 40% of user requests fail with `ThrottlingException (HTTP 429): Too many tokens per minute`.
+A high-volume B2C travel assistant calls `bedrock_runtime.converse` using the regional model ID `anthropic.claude-sonnet-4-6` in `us-east-1`. During a flash sale, traffic spikes $3\times$, and 40% of user requests fail with `ThrottlingException (HTTP 429): Too many tokens per minute`.
 
 When the engineering team inspects Amazon CloudWatch metrics (`InvocationClientErrors`, `InputTokenCount`, `OutputTokenCount`), they notice a puzzling discrepancy:
 - Their regional Tokens Per Minute (TPM) quota is **400,000 TPM**.
@@ -230,7 +233,7 @@ Why is `ThrottlingException` occurring at only 120 RPM, and what two actions sho
 - **A.** Amazon Bedrock deducts `InputTokenCount + maxTokens` ($800 + 8,192 = 8,992\text{ tokens}$) **upfront** from the regional TPM token bucket at the moment a request arrives, and only refunds the unused output tokens ($8,192 - 200 = 7,992$) after generation finishes; lowering `maxTokens` from `8192` to a realistic ceiling (such as `512` or `1024`) prevents upfront TPM quota exhaustion during concurrent bursts.
 - **B.** Increase `maxTokens` from `8192` to `64000` so Bedrock allocates a dedicated GPU cluster.
 - **C.** Switch from the `Converse` API to the legacy `InvokeModel` API because `InvokeModel` bypasses regional TPM quotas.
-- **D.** Update the `modelId` from the single-region model ID (`anthropic.claude-3-5-sonnet-20241022-v2:0`) to the **Cross-Region Inference (CRIS) Profile ID** (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`) and configure `botocore.config.Config(retries={"max_attempts": 6, "mode": "adaptive"})` so burst traffic seamlessly routes across multiple US Regions with up to $2\times$ effective quota.
+- **D.** Update the `modelId` from the single-region model ID (`anthropic.claude-sonnet-4-6`) to the **Cross-Region Inference (CRIS) Profile ID** (`us.anthropic.claude-sonnet-4-6`) and configure `botocore.config.Config(retries={"max_attempts": 6, "mode": "adaptive"})` so burst traffic seamlessly routes across multiple US Regions with up to $2\times$ effective quota.
 - **E.** Set `retries={"max_attempts": 0}` and retry failed requests in a `while True` loop with `time.sleep(0.001)`.
 
 <details>
@@ -476,7 +479,7 @@ Which architecture provides the highest availability and lowest failover latency
 
 - **A.** Hardcode `us-east-1` with a single foundation model, set `read_timeout=3600` (1 hour), and open an AWS Support ticket whenever an HTTP 503 error occurs.
 - **B.** Store a static copy of yesterday's news summary in Amazon S3 and return yesterday's news whenever a user submits a new article during an outage.
-- **C.** Configure the primary invocation path to use an **Amazon Bedrock Cross-Region Inference (CRIS) Profile** (e.g., `us.anthropic.claude-3-5-sonnet-20241022-v2:0`) with aggressive `read_timeout` bounds and Botocore adaptive retries, and wrap the client in a circuit-breaker fallback handler that automatically fails over to a secondary heterogeneous CRIS model family (e.g., `us.amazon.nova-pro-v1:0`) if the primary model family returns `503 ServiceUnavailableException` or `408 ModelTimeoutException`.
+- **C.** Configure the primary invocation path to use an **Amazon Bedrock Cross-Region Inference (CRIS) Profile** (e.g., `us.anthropic.claude-sonnet-4-6`) with aggressive `read_timeout` bounds and Botocore adaptive retries, and wrap the client in a circuit-breaker fallback handler that automatically fails over to a secondary heterogeneous CRIS model family (e.g., `us.amazon.nova-pro-v1:0`) if the primary model family returns `503 ServiceUnavailableException` or `408 ModelTimeoutException`.
 - **D.** Run `StartIngestionJob` on every user request to check if OpenSearch Serverless is healthy before calling `Converse`.
 
 <details>
@@ -487,7 +490,7 @@ Which architecture provides the highest availability and lowest failover latency
 **Explanation:**
 A resilient tier-1 production GenAI architecture defends against two distinct failure domains:
 1. **Single-Region Capacity / Infrastructure Bottlenecks**: Using a **Cross-Region Inference (CRIS) Profile** (`us.*` or `eu.*`) allows Amazon Bedrock to automatically route requests across multiple AWS Regions within the geography without requiring the customer to manage multi-region VPC peering or duplicate endpoints.
-2. **Model-Family / Provider-Specific Saturation**: Implementing a bounded `read_timeout` (e.g., 15–30 seconds) with a circuit breaker that fails over to a **secondary model family** (`us.amazon.nova-pro-v1:0`) via the unified `Converse` API ensures that even if `Claude 3.5 Sonnet` experiences a cross-region spike or degradation, user requests continue succeeding within SLA.
+2. **Model-Family / Provider-Specific Saturation**: Implementing a bounded `read_timeout` (e.g., 15–30 seconds) with a circuit breaker that fails over to a **secondary model family** (`us.amazon.nova-pro-v1:0`) via the unified `Converse` API ensures that even if `Claude Sonnet 4.6` experiences a cross-region spike or degradation, user requests continue succeeding within SLA.
 
 **Distractor Analysis:**
 - **Why A is incorrect:** Setting a 1-hour `read_timeout` causes worker threads to hang indefinitely during network stalls and provides zero failover capability.

@@ -35,7 +35,7 @@
 
 ## 2. Official AWS Documentation & User Guides to Master
 
-### 2.1 [Amazon Route 53 Application Recovery Controller (ARC)](https://docs.aws.amazon.com/r53recovery/latest/dg/)
+### 2.1 [Amazon Application Recovery Controller (ARC)](https://docs.aws.amazon.com/r53recovery/latest/dg/)
 * **Deep Dive:**
   * **Readiness Checks:** Continuous automated auditing of secondary region capacity, quotas, and data replication health to guarantee failover readiness.
   * **Routing Controls:** Highly available, multi-region manual or automated on/off switches utilizing quorum-based Regional clusters (5 regional endpoints requiring consensus) to reroute traffic safely.
@@ -73,6 +73,6 @@
 - [ ] Read *Reliability Pillar — AWS Well-Architected Framework*
 - [ ] Read *Disaster Recovery of Workloads on AWS: Recovery in the Cloud*
 - [ ] Read *Static Stability Using Availability Zones (Builders' Library)*
-- [ ] Review Route 53 ARC Routing Control and Readiness Check architecture
+- [ ] Review ARC Routing Control and Readiness Check architecture
 - [ ] Master EC2 Auto Scaling Lifecycle Hooks and Warm Pools
 - [ ] Review Aurora Global Database failover and disaster recovery patterns

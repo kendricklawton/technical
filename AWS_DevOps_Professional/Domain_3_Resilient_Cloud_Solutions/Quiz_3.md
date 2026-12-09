@@ -19,12 +19,12 @@ A multi-account enterprise operates a centralized Shared Services AWS account ho
 
 ---
 
-### Question 2: Instant Failover Control Planes: Route 53 ARC Routing Controls vs DNS TTL
+### Question 2: Instant Failover Control Planes: ARC Routing Controls vs DNS TTL
 
 A global payments gateway requires an Active-Passive multi-region failover mechanism between `us-east-1` and `eu-central-1`. The system architecture demands an RTO of under 10 seconds. The infrastructure team observes that during past DR drills using standard Route 53 DNS Failover with a 60-second TTL, client ISP DNS resolvers cached stale records for up to 15 minutes, violating the 10-second SLA.
 
 **Which AWS architectural solution achieves deterministic, sub-second regional failover without being subject to public DNS resolver caching delays?**
-- A. Deploy Amazon Route 53 Application Recovery Controller (ARC) Routing Controls linked to regional ALB health checks, and expose endpoints through AWS Global Accelerator, which reroutes anycast IP traffic within seconds when routing controls toggle.
+- A. Deploy Amazon Application Recovery Controller (ARC) Routing Controls linked to regional ALB health checks, and expose endpoints through AWS Global Accelerator, which reroutes anycast IP traffic within seconds when routing controls toggle.
 - B. Set Route 53 DNS record TTL to 0 seconds on the primary and secondary Alias records, forcing all public resolvers to re-resolve records on every single transaction.
 - C. Deploy an AWS CloudFront distribution in front of regional ALBs, configuring CloudFront Origin Request Policies to dynamically switch origins using an AWS Lambda@Edge function triggered on origin errors.
 - D. Author an AWS Step Functions state machine that invokes the Route 53 `ChangeResourceRecordSets` API to replace the primary IP with the secondary IP whenever CloudWatch alarms trigger.
@@ -79,12 +79,12 @@ A financial services firm requires strict outbound network controls for its EC2 
 
 ---
 
-### Question 7: Route 53 Application Recovery Controller (ARC) Readiness Checks
+### Question 7: Amazon Application Recovery Controller (ARC) Readiness Checks
 
 A multi-region enterprise deploys an active-active architecture across `us-east-1` and `us-west-2`. To ensure that either region can handle 100% of global traffic during a regional failover event, the SRE team needs continuous, automated verification of resource capacity, Auto Scaling Group limits, and service quotas (e.g., EBS volume limits, ALB bandwidth) across both regions **before** an emergency failover is initiated.
 
 **Which AWS service capability provides this pre-failover automated capacity and configuration audit?**
-- A. Route 53 Application Recovery Controller (ARC) Readiness Checks: Continuous automated auditing of AWS resource quotas, ASG capacity configurations, and network topology across recovery cells to verify failover readiness.
+- A. Amazon Application Recovery Controller (ARC) Readiness Checks: Continuous automated auditing of AWS resource quotas, ASG capacity configurations, and network topology across recovery cells to verify failover readiness.
 - B. AWS Trusted Advisor automated checks executed via Amazon EventBridge and Step Functions.
 - C. AWS Config Conformance Packs evaluating `desired-instance-type` rules across both regions every 24 hours.
 - D. CloudWatch Synthetics Canaries executing simulated user load tests against regional endpoints every 5 minutes.
@@ -129,12 +129,12 @@ Private Hosted Zones **cannot** be shared via AWS RAM (Option B is invalid; only
 
 ---
 
-### Question 2: Instant Failover Control Planes: Route 53 ARC Routing Controls vs DNS TTL
+### Question 2: Instant Failover Control Planes: ARC Routing Controls vs DNS TTL
 **Answer:** A  
 **Explanation:** 
 Standard DNS-based failover relies on updating DNS record pointers and waiting for client resolvers to expire their cached TTLs. Even with low TTLs (e.g., 60 seconds), many recursive public DNS resolvers (ISPs, corporate firewalls) cache DNS entries for minutes or hours, making an RTO under 10 seconds impossible to guarantee.
 
-**AWS Route 53 Application Recovery Controller (ARC) Routing Controls** provide simple, highly available on/off switches deployed across 5 regional control plane endpoints (running independently of the AWS management plane). When paired with **AWS Global Accelerator**, traffic shifting occurs at the anycast BGP routing layer in AWS edge locations in **under a few seconds**, completely bypassing DNS TTL propagation constraints and public recursive resolver caching issues.
+**AWS Amazon Application Recovery Controller (ARC) Routing Controls** provide simple, highly available on/off switches deployed across 5 regional control plane endpoints (running independently of the AWS management plane). When paired with **AWS Global Accelerator**, traffic shifting occurs at the anycast BGP routing layer in AWS edge locations in **under a few seconds**, completely bypassing DNS TTL propagation constraints and public recursive resolver caching issues.
 
 ---
 
@@ -181,10 +181,10 @@ The AmazonProvidedDNS address `169.254.169.253` (Option D) is a link-local addre
 
 ---
 
-### Question 7: Route 53 Application Recovery Controller (ARC) Readiness Checks
+### Question 7: Amazon Application Recovery Controller (ARC) Readiness Checks
 **Answer:** A  
 **Explanation:** 
-**Route 53 ARC Readiness Checks** continuously monitor AWS resource configurations, capacity limits, and service quotas across multiple Availability Zones and AWS Regions (termed "recovery cells"):
+**ARC Readiness Checks** continuously monitor AWS resource configurations, capacity limits, and service quotas across multiple Availability Zones and AWS Regions (termed "recovery cells"):
 - Before an actual outage occurs, Readiness Checks verify that the standby region has sufficient Auto Scaling limits, provisioned RDS capacity, EBS throughput, and network quotas to absorb 100% of the production workload.
 - If an engineer resizes an Auto Scaling group in the primary region without matching the standby region, the Readiness Check trips to `NOT_READY`, alerting the team to capacity drift before an emergency cutover fails.
 

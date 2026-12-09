@@ -12,7 +12,7 @@ A luxury fashion e-commerce platform is building a multimodal visual discovery a
 **Which Amazon Bedrock embedding model and configuration natively supports this cross-modal, configurable-dimension architecture?**
 - A. Use `amazon.titan-embed-text-v2:0` and pass raw JPEG binary bytes directly into the `inputText` string field.
 - B. Use **`amazon.titan-embed-image-v1`** (Amazon Titan Multimodal Embeddings G1), passing either `inputImage` (Base64), `inputText`, or both in the request payload, and setting `embeddingConfig={"outputEmbeddingLength": 384}` to generate normalized embeddings in a unified multimodal vector space.
-- C. Use `anthropic.claude-3-5-haiku-20241022-v1:0` via the `Converse` API to output 384 random floating-point numbers as text.
+- C. Use `anthropic.claude-haiku-4-5-20251001-v1:0` via the `Converse` API to output 384 random floating-point numbers as text.
 - D. Use Amazon Rekognition `DetectLabels` and index the label strings in Amazon Route 53.
 
 **Answer:** B  
@@ -32,7 +32,7 @@ A medical device manufacturer maintains a technical RAG system over 90,000 dense
 
 - B. Truncate the user's query to only its first two words before generating the query embedding.
 - C. Set `numberOfResults=1` in the vector search configuration and disable BM25 hybrid search.
-- D. Implement **Hypothetical Document Embeddings (HyDE)** (or Query Expansion/Reformulation): first invoke a fast foundation model (such as `amazon.nova-lite-v1:0` or `claude-3-5-haiku`) to generate a hypothetical formal technical manual excerpt or expanded set of technical search queries that would answer the user's question, embed that hypothetical technical passage using `amazon.titan-embed-text-v2:0`, and use the resulting vector to query the Amazon Bedrock Knowledge Base.
+- D. Implement **Hypothetical Document Embeddings (HyDE)** (or Query Expansion/Reformulation): first invoke a fast foundation model (such as `amazon.nova-lite-v1:0` or `claude-haiku-4-5`) to generate a hypothetical formal technical manual excerpt or expanded set of technical search queries that would answer the user's question, embed that hypothetical technical passage using `amazon.titan-embed-text-v2:0`, and use the resulting vector to query the Amazon Bedrock Knowledge Base.
 **Answer:** D  
 **Explanation:** **Hypothetical Document Embeddings (HyDE)** and **Query Reformulation/Expansion** directly address **document-query asymmetry** (where user queries are short and colloquial, while indexed documents are long and technical). By having a lightweight LLM first synthesize a hypothetical technical answer document (including plausible technical terminology like *"acoustic alarm"*, *"occlusion transducer"*, and *"reservoir seating"*), the embedding model maps the hypothetical document into the exact same dense representation neighborhood as the real technical manual chunks—dramatically improving vector retrieval recall.  
 **Distractor Analysis:**
@@ -120,27 +120,27 @@ A multinational consumer goods company operates an enterprise RAG knowledge base
 ---
 
 ### Question 7 (Domain 1: Foundation Model Integration, Data Management, and Compliance)
-A tax advisory firm is developing an interactive tax-strategy assistant using `anthropic.claude-3-7-sonnet-20250219-v1:0` via the Amazon Bedrock `Converse` API. When users submit intricate multinational transfer-pricing scenarios involving 12 tax treaties and multi-step algebraic tax credit calculations, standard single-pass decoding occasionally makes arithmetic or deduction leaps. The lead AI engineer enables **Extended Thinking** (`reasoningConfig={"thinking": {"type": "enabled", "budgetTokens": 4096}}`) in `additionalModelRequestFields`. However, the API call immediately fails with a `ValidationException`. Upon reviewing the request payload, the engineer notices that `inferenceConfig` is configured with `temperature=0.0`, `topP=0.85`, and `topK=10`.
+A tax advisory firm is developing an interactive tax-strategy assistant using `anthropic.claude-haiku-4-5-20251001-v1:0` via the Amazon Bedrock `Converse` API. When users submit intricate multinational transfer-pricing scenarios involving 12 tax treaties and multi-step algebraic tax credit calculations, standard single-pass decoding occasionally makes arithmetic or deduction leaps. The lead AI engineer enables **Extended Thinking** (`reasoningConfig={"thinking": {"type": "enabled", "budget_tokens": 4096}}`) in `additionalModelRequestFields`. However, the API call immediately fails with a `ValidationException`. Upon reviewing the request payload, the engineer notices that `inferenceConfig` is configured with `temperature=0.0`, `topP=0.85`, and `topK=10`.
 
 **Why did enabling Extended Thinking trigger a `ValidationException`, and how must the parameters be adjusted?**
 - A. Extended Thinking is only supported on `amazon.titan-text-lite-v1`.
-- B. When **Extended Thinking** is enabled on supported Claude models in Amazon Bedrock, modifying `temperature` away from `1.0` (or setting `topK` / `topP` outside supported reasoning bounds) is disallowed, and `maxTokens` must be strictly greater than `budgetTokens`. The engineer must omit custom `temperature`/`topK` overrides (leaving `temperature` at its required value for extended thinking) and ensure `inferenceConfig.maxTokens > budgetTokens`.
-- C. `budgetTokens` must be set to a negative integer (such as `-4096`).
+- B. When **Extended Thinking** is enabled on supported Claude models in Amazon Bedrock, modifying `temperature` away from `1.0` (or setting `topK` / `topP` outside supported reasoning bounds) is disallowed, and `maxTokens` must be strictly greater than `budget_tokens`. The engineer must omit custom `temperature`/`topK` overrides (leaving `temperature` at its required value for extended thinking) and ensure `inferenceConfig.maxTokens > budget_tokens`.
+- C. `budget_tokens` must be set to a negative integer (such as `-4096`).
 - D. Extended Thinking requires disabling HTTPS TLS encryption on the `bedrock-runtime` client.
 
 **Answer:** B  
-**Explanation:** When invoking Claude 3.7 Sonnet (or Claude 4 models) with **Extended Thinking** (`thinking: {"type": "enabled", "budgetTokens": N}`), Amazon Bedrock enforces two critical validation rules:
-1. **`budgetTokens` must be less than `maxTokens`** (minimum `1,024` tokens, because the thinking budget is a subset of total `maxTokens`).
-2. **`temperature` cannot be set to `0.0`**, and `topK` cannot be modified when extended thinking is active (extended thinking requires standard sampling freedom during its internal chain-of-thought exploration). Passing `temperature=0.0` or `topK=10` alongside `thinking.type="enabled"` raises a `ValidationException`.  
+**Explanation:** When invoking Claude Haiku 4.5 (or, deprecated, Claude Sonnet 4.6 / Opus 4.6) with **Extended Thinking** (`additionalModelRequestFields={"thinking": {"type": "enabled", "budget_tokens": N}}`), Amazon Bedrock enforces two critical validation rules:
+1. **`budget_tokens` must be less than `maxTokens`** (minimum `1,024` tokens, because the thinking budget is a subset of total `maxTokens`).
+2. **Sampling must stay at its defaults**: `temperature` cannot be changed from `1.0`, `topK` cannot be set, and `topP` may only be set between `0.95` and `1.0` while extended thinking is active. Passing `temperature=0.0` or `topK=10` alongside `thinking.type="enabled"` raises a `ValidationException`.  
 **Distractor Analysis:**
 - *A is incorrect:* Titan Text Lite is a legacy lightweight model that does not support Extended Thinking.
-- *C is incorrect:* `budgetTokens` must be a positive integer $\ge 1024$.
+- *C is incorrect:* `budget_tokens` must be a positive integer $\ge 1024$.
 - *D is incorrect:* All Amazon Bedrock API calls require HTTPS TLS encryption.
 
 ---
 
 ### Question 8 (Domain 1: Foundation Model Integration, Data Management, and Compliance)
-A clinical genomics startup wants to fine-tune an `anthropic.claude-3-haiku-20240307-v1:0` (or `amazon.nova-lite-v1:0`) model on Amazon Bedrock using Supervised Fine-Tuning (SFT) so it learns to convert multi-turn doctor-patient genetic counseling dialogues into standardized HL7 FHIR JSON bundles. The data engineering team prepares an S3 training dataset (`train.jsonl`) containing 5,000 records. However, when they submit `CreateModelCustomizationJob`, the job fails during dataset validation. Inspection of `train.jsonl` reveals that the team formatted every line as raw plain text paragraphs without JSON keys, and placed `train.jsonl` in an S3 bucket located in `eu-central-1` while launching the Bedrock customization job in `us-east-1`.
+A clinical genomics startup wants to fine-tune an `amazon.nova-lite-v1:0` model on Amazon Bedrock using Supervised Fine-Tuning (SFT) so it learns to convert multi-turn doctor-patient genetic counseling dialogues into standardized HL7 FHIR JSON bundles. The data engineering team prepares an S3 training dataset (`train.jsonl`) containing 5,000 records. However, when they submit `CreateModelCustomizationJob`, the job fails during dataset validation. Inspection of `train.jsonl` reveals that the team formatted every line as raw plain text paragraphs without JSON keys, and placed `train.jsonl` in an S3 bucket located in `eu-central-1` while launching the Bedrock customization job in `us-east-1`.
 
 **Which TWO corrections are required for the Supervised Fine-Tuning job to pass validation? (Choose TWO.)**
 - A. Delete all `"assistant"` responses from the dataset so the Supervised Fine-Tuning job only sees unlabeled `"user"` questions.
@@ -239,7 +239,7 @@ A global SaaS company is building a mission-critical customer service AI backend
 - A. Catch `ThrottlingException` in a `while True:` infinite loop with `time.sleep(0)` so failed requests are retried 1,000 times per second.
 - B. Disable TLS certificate verification (`verify=False`) on the `boto3` client to bypass HTTP 429 throttling quotas.
 - C. Configure the `boto3` `bedrock-runtime` client using `botocore.config.Config(retries={"mode": "adaptive", "max_attempts": 8})`, which implements client-side token-bucket rate limiting and exponential backoff with full random jitter on retryable `429`/`5xx` exceptions.
-- D. Configure the primary invocation to use a **Cross-Region Inference Profile** (e.g., `us.anthropic.claude-3-5-sonnet-20241022-v2:0`), and implement a **Circuit Breaker** fallback chain that switches to a secondary approved model family or region if consecutive retries fail.
+- D. Configure the primary invocation to use a **Cross-Region Inference Profile** (e.g., `us.anthropic.claude-sonnet-4-6`), and implement a **Circuit Breaker** fallback chain that switches to a secondary approved model family or region if consecutive retries fail.
 - E. Replace `boto3` with raw UDP broadcast packets sent to port 53 of `bedrock-runtime.us-east-1.amazonaws.com`.
 
 **Answer:** C, D  
@@ -294,7 +294,7 @@ A hospital network is deploying a patient-intake assistant powered by Amazon Bed
 ### Question 16 (Domain 3: AI Safety, Security, and Governance)
 A financial institution operates a strict Zero-Trust VPC architecture in `us-east-1`. Security policy mandates that:
 1. All `bedrock-runtime:Converse` and `bedrock-runtime:InvokeModel` API traffic originating from private ECS tasks in VPC `vpc-0a1b2c3d` must remain entirely on the private AWS network via an **AWS PrivateLink Interface VPC Endpoint** (`com.amazonaws.us-east-1.bedrock-runtime`).
-2. Even if an attacker compromises an IAM role inside the VPC or imports external AWS credentials from an unauthorized AWS account, the VPC endpoint itself must **only** permit invocations originating from principals belonging to AWS Organization `o-corp999999` and must **only** permit invoking `anthropic.claude-3-5-sonnet-20241022-v2:0` and `amazon.titan-embed-text-v2:0`.
+2. Even if an attacker compromises an IAM role inside the VPC or imports external AWS credentials from an unauthorized AWS account, the VPC endpoint itself must **only** permit invocations originating from principals belonging to AWS Organization `o-corp999999` and must **only** permit invoking `anthropic.claude-sonnet-4-6` and `amazon.titan-embed-text-v2:0`.
 
 **Which configuration enforces this perimeter control at the network endpoint boundary?**
 - A. Use an Amazon S3 Gateway VPC Endpoint to route `bedrock-runtime` API calls.
@@ -369,7 +369,7 @@ An enterprise CISO manages an AWS Organization with 80 member accounts. While ap
 ---
 
 ### Question 20 (Domain 4: Operational Efficiency and Optimization for GenAI Applications)
-An enterprise customer-service platform routes 3 million daily prompts to Amazon Bedrock. An audit of the production logs shows that 72% of customer prompts are straightforward intent-classification, greeting, or simple FAQ lookups that `anthropic.claude-3-5-haiku-20241022-v1:0` (or `amazon.nova-lite-v1:0`) answers with identical quality to `anthropic.claude-3-5-sonnet-20241022-v2:0` (or `amazon.nova-pro-v1:0`), while the remaining 28% involve complex multi-clause contract disputes that require the larger frontier model. The engineering team wants a **single managed Bedrock endpoint ARN** that automatically evaluates each incoming prompt's complexity in real time and routes simple requests to the smaller, faster model and complex requests to the larger model within the same model family—reducing token costs by 35% without writing or maintaining custom classifier models.
+An enterprise customer-service platform routes 3 million daily prompts to Amazon Bedrock. An audit of the production logs shows that 72% of customer prompts are straightforward intent-classification, greeting, or simple FAQ lookups that `anthropic.claude-haiku-4-5-20251001-v1:0` (or `amazon.nova-lite-v1:0`) answers with identical quality to `anthropic.claude-sonnet-4-6` (or `amazon.nova-pro-v1:0`), while the remaining 28% involve complex multi-clause contract disputes that require the larger frontier model. The engineering team wants a **single managed Bedrock endpoint ARN** that automatically evaluates each incoming prompt's complexity in real time and routes simple requests to the smaller, faster model and complex requests to the larger model within the same model family—reducing token costs by 35% without writing or maintaining custom classifier models.
 
 **Which native Amazon Bedrock feature provides this capability?**
 - A. Enable S3 Intelligent-Tiering on the application's log bucket.
@@ -378,7 +378,7 @@ An enterprise customer-service platform routes 3 million daily prompts to Amazon
 - D. Set `maxTokens=1` on half of all `Converse` requests at random.
 
 **Answer:** C  
-**Explanation:** **Amazon Bedrock Intelligent Prompt Routing** provides a single unified router endpoint across models within the same family (such as Claude 3.5 Sonnet + Claude 3.5 Haiku, or Amazon Nova Pro + Amazon Nova Lite). When you pass the Prompt Router ARN as the `modelId` in `Converse` or `InvokeModel`, Bedrock's built-in ultra-low-latency routing predictor analyzes the complexity of each prompt before inference and routes it to the most cost-effective model capable of meeting your configured quality threshold—reducing cost and latency by up to 30–50% with zero custom routing code.  
+**Explanation:** **Amazon Bedrock Intelligent Prompt Routing** provides a single unified router endpoint across models within the same family (such as Claude Sonnet 4.6 + Claude Haiku 4.5, or Amazon Nova Pro + Amazon Nova Lite). When you pass the Prompt Router ARN as the `modelId` in `Converse` or `InvokeModel`, Bedrock's built-in ultra-low-latency routing predictor analyzes the complexity of each prompt before inference and routes it to the most cost-effective model capable of meeting your configured quality threshold—reducing cost and latency by up to 30–50% with zero custom routing code.  
 **Distractor Analysis:**
 - *A is incorrect:* S3 Intelligent-Tiering optimizes object storage classes, not foundation model selection.
 - *B is incorrect:* Route 53 Geolocation routes network packets based on client IP geography, not prompt semantic complexity.
@@ -429,7 +429,7 @@ Purchasing the 2 Model Units (MUs) of Provisioned Throughput required to handle 
 ---
 
 ### Question 23 (Domain 5: Testing, Validation, and Troubleshooting)
-An enterprise AI team wants to enforce an automated **LLMOps Quality Gate** inside their **AWS CodePipeline / AWS CodeBuild** deployment pipeline whenever an engineer modifies a prompt template in Amazon Bedrock Prompt Management or updates chunking parameters on their Knowledge Base. Specifically, before the pipeline updates the production Agent Alias (`prod-alias`), it must automatically run a 200-question golden evaluation benchmark (`s3://llmops-eval-gold/benchmark_v4.jsonl`), score **Context Relevance**, **Groundedness (Faithfulness)**, and **Answer Correctness** using an LLM-as-a-Judge evaluator (`anthropic.claude-3-5-sonnet-20241022-v2:0`), and **fail the CodePipeline build stage** if the mean Groundedness score drops below `0.90` or if Answer Correctness drops below `0.85`.
+An enterprise AI team wants to enforce an automated **LLMOps Quality Gate** inside their **AWS CodePipeline / AWS CodeBuild** deployment pipeline whenever an engineer modifies a prompt template in Amazon Bedrock Prompt Management or updates chunking parameters on their Knowledge Base. Specifically, before the pipeline updates the production Agent Alias (`prod-alias`), it must automatically run a 200-question golden evaluation benchmark (`s3://llmops-eval-gold/benchmark_v4.jsonl`), score **Context Relevance**, **Groundedness (Faithfulness)**, and **Answer Correctness** using an LLM-as-a-Judge evaluator (`anthropic.claude-sonnet-4-6`), and **fail the CodePipeline build stage** if the mean Groundedness score drops below `0.90` or if Answer Correctness drops below `0.85`.
 
 **How should the engineer implement this automated CI/CD regression gate?**
 - A. Rely on AWS CloudFormation `cfn-lint` syntax checking to measure whether RAG Groundedness is above `0.90`.
@@ -468,21 +468,24 @@ A developer is building an **Amazon Bedrock Agent** that invokes an Action Group
 **Answer:** A  
 **Explanation:** A classic implementation error when building Amazon Bedrock Agent Action Groups is returning an API Gateway proxy payload (`{"statusCode": 200, "body": "..."}`) from the Lambda function. Amazon Bedrock Agents strictly require the **Bedrock Agent Action Group response envelope**:
 * For **OpenAPI schema** Action Groups:
-  ```json
-  {
-    "messageVersion": "1.0",
-    "response": {
-      "actionGroup": event["actionGroup"],
-      "apiPath": event["apiPath"],
-      "httpMethod": event["httpMethod"],
-      "httpStatusCode": 200,
-      "responseBody": {
-        "application/json": {
-          "body": "{\"monthlyPayment\": 2415.50, \"totalInterest\": 369580.00}"
-        }
+  ```python
+  import json
+
+  def lambda_handler(event, context):
+      return {
+          "messageVersion": "1.0",
+          "response": {
+              "actionGroup": event["actionGroup"],
+              "apiPath": event["apiPath"],
+              "httpMethod": event["httpMethod"],
+              "httpStatusCode": 200,
+              "responseBody": {
+                  "application/json": {
+                      "body": json.dumps({"monthlyPayment": 2415.50, "totalInterest": 369580.00})
+                  }
+              }
+          }
       }
-    }
-  }
   ```
 * (Or for **Function Details** Action Groups: `"function"` and `"functionResponse": {"responseBody": {"TEXT": {"body": "..."}}}`). Returning an API Gateway envelope causes Bedrock to fail response deserialization with `DependencyFailedException` / `BadGatewayException`.  
 **Distractor Analysis:**

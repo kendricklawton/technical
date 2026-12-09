@@ -34,17 +34,19 @@ kubectl get nodes
 **Context:** `ssh root@cka-cp1`  
 **Scenario:** The etcd data directory `/var/lib/etcd` was corrupted by a disk failure. Restore the cluster from snapshot `/backups/etcd-production.db` into a new data directory `/var/lib/etcd-restored`.
 **Requirements:**
-1. Restore using `etcdctl snapshot restore --data-dir=/var/lib/etcd-restored`.
+1. Restore using `etcdutl snapshot restore --data-dir=/var/lib/etcd-restored` (etcd 3.6 removed the `etcdctl snapshot restore` subcommand).
 2. Update `/etc/kubernetes/manifests/etcd.yaml` hostPath volume to point to `/var/lib/etcd-restored`.
 3. Verify `etcd` restarts and API server communicates successfully.
 
 **Solution:**
 ```bash
-ETCDCTL_API=3 etcdctl snapshot restore /backups/etcd-production.db \
+etcdutl snapshot restore /backups/etcd-production.db \
   --data-dir=/var/lib/etcd-restored
 
-sed -i 's|/var/lib/etcd|/var/lib/etcd-restored|g' /etc/kubernetes/manifests/etcd.yaml
-sleep 10
+# Change only the hostPath `path:` line; the container still mounts it at /var/lib/etcd
+sed -i 's#path: /var/lib/etcd$#path: /var/lib/etcd-restored#' /etc/kubernetes/manifests/etcd.yaml
+grep -A2 'hostPath' /etc/kubernetes/manifests/etcd.yaml
+crictl ps --name etcd          # wait until the new etcd container is Running
 kubectl get nodes
 ```
 
@@ -101,13 +103,15 @@ spec:
 
 **Solution:**
 ```bash
-# On cp1:
-kubeadm token create --print-join-command
-# Output: kubeadm join 10.108.0.10:6443 --token <token> --discovery-token-ca-cert-hash sha256:<hash>
+# On cka-cp1: create a fresh bootstrap token and capture the full join command
+JOIN_CMD=$(kubeadm token create --print-join-command)
+echo "$JOIN_CMD"   # kubeadm join 10.108.0.10:6443 --token ... --discovery-token-ca-cert-hash sha256:...
 
-# On worker1:
-kubeadm reset -f
-kubeadm join 10.108.0.10:6443 --token <token> --discovery-token-ca-cert-hash sha256:<hash>
+# Reset cka-worker1 and re-join it in one SSH session from cka-cp1
+ssh root@cka-worker1 "kubeadm reset -f && rm -rf /etc/cni/net.d && ${JOIN_CMD}"
+
+# Back on cka-cp1:
+kubectl get nodes -w   # cka-worker1 returns to Ready once the CNI pod starts on it
 ```
 
 ---

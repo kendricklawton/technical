@@ -54,7 +54,7 @@ A financial order-matching engine requires strict FIFO (First-In, First-Out) mes
 - A. Enable high-throughput mode for SQS FIFO, populate the `MessageGroupId` with the unique customer account ID for each order, and enable content-based deduplication or supply a unique `MessageDeduplicationId` for every transaction.
 - B. Create 5,000 separate standard SQS queues, assigning one queue to each customer account, and poll them using an Auto Scaling worker fleet.
 - C. Use an SQS FIFO queue with a single static `MessageGroupId` across all messages and increase the worker Auto Scaling Group desired capacity to 500 instances.
-- D. Deploy an Amazon SNS FIFO topic subscribed to an Amazon Kinesis Data Firehose delivery stream that batches orders into Amazon S3.
+- D. Deploy an Amazon SNS FIFO topic subscribed to an Amazon Data Firehose delivery stream that batches orders into Amazon S3.
 
 ---
 

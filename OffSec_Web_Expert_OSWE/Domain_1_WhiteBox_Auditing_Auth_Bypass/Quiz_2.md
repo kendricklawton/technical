@@ -6,16 +6,16 @@
 
 **Q1.** Source shows `if (md5($_POST['p']) == $stored)` where `$stored` is `"0e68..."`. Why is this bypassable?
 
-- A. Loose `==` treats two `0e`-prefixed strings as `0 == 0`, so a magic-hash input authenticates.
-- B. MD5 is reversible, so the password is recovered directly from the stored hash.
+- A. MD5 is reversible, so the password is recovered directly from the stored hash.
+- B. Loose `==` treats two `0e`-prefixed strings as `0 == 0`, so a magic-hash input authenticates.
 - C. `$_POST` values are always arrays, so the comparison is skipped.
 - D. `md5()` returns an integer that overflows the comparison.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Loose comparison coerces `"0e..."` to scientific-notation zero; any input whose MD5 is also `0e...` compares equal. Fix: `===`/`hash_equals`.
+**B.** Loose comparison coerces `"0e..."` to scientific-notation zero; any input whose MD5 is also `0e...` compares equal. Fix: `===`/`hash_equals`.
 
-- **B** is wrong: the attack does not reverse MD5; it exploits the comparison.
+- **A** is wrong: the attack does not reverse MD5; it exploits the comparison.
 - **C** is wrong: `$_POST['p']` is a string here, not forced to an array.
 - **D** is wrong: `md5()` returns a hex string, not an integer.
 </details>
@@ -24,16 +24,16 @@
 
 **Q2.** A check reads `if (strcmp($_POST['token'], $secret) == 0)`. Which request bypasses it, and why?
 
-- A. `token[]=x`, because `strcmp(array, string)` returns NULL and `NULL == 0` is true.
-- B. `token=0`, because any zero value equals the secret.
+- A. `token=0`, because any zero value equals the secret.
+- B. `token[]=x`, because `strcmp(array, string)` returns NULL and `NULL == 0` is true.
 - C. `token=%00`, because the null byte terminates the secret.
 - D. `token=true`, because booleans always satisfy `== 0`.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Passing an array makes `strcmp` return NULL (with a warning), and `NULL == 0` is true under loose comparison, bypassing the check.
+**B.** Passing an array makes `strcmp` return NULL (with a warning), and `NULL == 0` is true under loose comparison, bypassing the check.
 
-- **B** is wrong: `token=0` compares the string "0" to the secret, not equal unless the secret is "0".
+- **A** is wrong: `token=0` compares the string "0" to the secret, not equal unless the secret is "0".
 - **C** is wrong: PHP strings are not null-terminated like C here; `%00` does not truncate the secret in this compare.
 - **D** is wrong: `"true"` is just a string; it does not satisfy the compare.
 </details>
@@ -60,17 +60,17 @@
 
 **Q4.** Source: `if ($user['role'] == 'admin' or $user['id'] = 1)`. What is the critical bug beyond style?
 
-- A. `=` is assignment, not comparison, so the condition is always truthy — an unconditional bypass.
+- A. The single quotes make `admin` a variable, causing an error.
 - B. `or` has the wrong precedence, so the check never runs.
-- C. The single quotes make `admin` a variable, causing an error.
+- C. `=` is assignment, not comparison, so the condition is always truthy — an unconditional bypass.
 - D. `$user['id']` is undefined, so PHP throws a fatal error.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `$user['id'] = 1` assigns 1 (truthy) rather than comparing, so the whole `or` is always true — everyone is treated as admin. A classic logic-flaw bypass.
+**C.** `$user['id'] = 1` assigns 1 (truthy) rather than comparing, so the whole `or` is always true — everyone is treated as admin. A classic logic-flaw bypass.
 
+- **A** is wrong: single-quoted `'admin'` is a string literal.
 - **B** misdiagnoses: precedence is not the core issue; the assignment is.
-- **C** is wrong: single-quoted `'admin'` is a string literal.
 - **D** is wrong: the assignment defines it; no fatal error.
 </details>
 
@@ -78,17 +78,17 @@
 
 **Q5.** A role check compares a client-supplied JWT claim `isAdmin` directly. Why is this a logic flaw even if the signature is valid?
 
-- A. If users can obtain a token where they control `isAdmin` (e.g. self-service profile), trusting it grants privilege escalation.
+- A. Signature validity guarantees the claim is server-authored, so there is no flaw.
 - B. JWT claims cannot be read server-side, so the check never executes.
-- C. Signature validity guarantees the claim is server-authored, so there is no flaw.
+- C. If users can obtain a token where they control `isAdmin` (e.g. self-service profile), trusting it grants privilege escalation.
 - D. `isAdmin` is a reserved claim that JWT libraries always reject.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The flaw is trusting a claim whose *value* the user can influence during issuance; a valid signature only proves integrity, not that the value is authoritative. Authorisation must be derived server-side.
+**C.** The flaw is trusting a claim whose *value* the user can influence during issuance; a valid signature only proves integrity, not that the value is authoritative. Authorisation must be derived server-side.
 
+- **A** is the misconception being tested: a valid signature does not mean the value is trustworthy.
 - **B** is wrong: claims are readable server-side.
-- **C** is the misconception being tested: a valid signature does not mean the value is trustworthy.
 - **D** is wrong: `isAdmin` is a custom claim, not reserved/rejected.
 </details>
 
@@ -114,34 +114,34 @@
 
 **Q7.** Which fix set correctly hardens the comparisons in this quiz?
 
-- A. Use strict `===`/`hash_equals`, validate/coerce input types server-side, and derive authorisation server-side.
+- A. Wrap every comparison in a try/catch to swallow type errors.
 - B. Switch all hashes from MD5 to SHA-1 and keep loose comparison.
 - C. Add client-side JavaScript validation of all form fields.
-- D. Wrap every comparison in a try/catch to swallow type errors.
+- D. Use strict `===`/`hash_equals`, validate/coerce input types server-side, and derive authorisation server-side.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Strict comparison, constant-time compares, server-side type validation, and server-derived roles address every flaw shown.
+**D.** Strict comparison, constant-time compares, server-side type validation, and server-derived roles address every flaw shown.
 
+- **A** is wrong: swallowing errors hides the flaw without fixing the logic.
 - **B** is wrong: SHA-1 with loose `==` is still magic-hash-vulnerable.
 - **C** is wrong: client-side validation is trivially bypassed.
-- **D** is wrong: swallowing errors hides the flaw without fixing the logic.
 </details>
 
 ---
 
 **Q8.** For the exam exploit script, how should you encode a magic-hash or operator-injection bypass?
 
-- A. As a deterministic request with the exact payload, parameterised by target URL via argparse.
+- A. As a comment describing the bypass, without implementing it.
 - B. As a manual step the grader performs after running your script.
 - C. As a random payload generator that tries values until one works.
-- D. As a comment describing the bypass, without implementing it.
+- D. As a deterministic request with the exact payload, parameterised by target URL via argparse.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The deliverable is a single-command script that sends the known-good payload deterministically against the supplied target.
+**D.** The deliverable is a single-command script that sends the known-good payload deterministically against the supplied target.
 
+- **A** is not an exploit.
 - **B** violates the single-command requirement.
 - **C** is non-deterministic and unreliable.
-- **D** is not an exploit.
 </details>

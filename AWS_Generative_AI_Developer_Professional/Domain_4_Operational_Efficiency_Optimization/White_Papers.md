@@ -9,7 +9,7 @@ This curated reference synthesizes the architectural guidance from the **AWS Wel
 ### Core Design Principles
 1. **Right-Size Intelligence to Task Complexity (`GENAI-COST-01`)**:
    - Never default to the largest frontier model for an entire multi-step pipeline.
-   - Decompose workflows so deterministic extraction, classification, and routing run on compact models (**Amazon Nova Micro**, **Claude 3.5 Haiku**, or **Distilled Student Models**), reserving frontier models (**Claude 3.5 Sonnet**, **Nova Pro**) strictly for complex synthesis or ambiguous reasoning.
+   - Decompose workflows so deterministic extraction, classification, and routing run on compact models (**Amazon Nova Micro**, **Claude Haiku 4.5**, or **Distilled Student Models**), reserving frontier models (**Claude Sonnet 4.6**, **Nova Pro**) strictly for complex synthesis or ambiguous reasoning.
    - Use **Amazon Bedrock Intelligent Prompt Routing** when a single endpoint receives heterogeneous prompt complexity within the same model family.
 2. **Eliminate Redundant Computation at Every Layer (`GENAI-COST-02`)**:
    - **Layer 1 (Application Edge / API)**: Deduplicate identical requests via deterministic hash caching.
@@ -56,7 +56,7 @@ flowchart TD
 
 | White Paper / Architectural Topic | Key Technical Specifications & Operational Rules |
 | :--- | :--- |
-| **Amazon Bedrock Prompt Caching (`cachePoint`)** | • **Minimum Prefix Length**: 1,024 tokens (Claude 3.5 Sonnet, Claude 3 Opus, Nova Pro/Lite/Micro) or 2,048 tokens (Claude 3.5 Haiku).<br/>• **TTL**: 5 minutes, automatically reset on every cache hit.<br/>• **Checkpoints**: Up to 4 `cachePoint` blocks per request across `system`, `tools`, and `messages`.<br/>• **Ordering Rule**: Any dynamic variable (timestamp, UUID, user name) placed *before* a `cachePoint` changes the prefix token hash and invalidates the cache. |
+| **Amazon Bedrock Prompt Caching (`cachePoint`)** | • **Minimum Prefix Length**: model-dependent, e.g. 1,024 tokens (Claude Sonnet 4.6) or 4,096 tokens (Claude Haiku 4.5, Claude Opus 4.6); check the Bedrock prompt caching model table for Nova.<br/>• **TTL**: 5 minutes, automatically reset on every cache hit.<br/>• **Checkpoints**: Up to 4 `cachePoint` blocks per request across `system`, `tools`, and `messages`.<br/>• **Ordering Rule**: Any dynamic variable (timestamp, UUID, user name) placed *before* a `cachePoint` changes the prefix token hash and invalidates the cache. |
 | **Cross-Region Inference (CRIS) vs. Application Inference Profiles** | • **System-Defined CRIS Profile**: AWS-managed (`us.anthropic...`, `eu.anthropic...`). Routes across regions in a geography; cannot have custom AWS Cost Allocation Tags directly attached.<br/>• **Application Inference Profile**: Customer-created via `CreateInferenceProfile`. Can wrap either a single-region FM ARN *or* a System-Defined CRIS Profile ARN. Supports **AWS Cost Allocation Tags** and emits isolated `AWS/Bedrock` CloudWatch metrics under its own Profile ID. |
 | **Amazon Bedrock Batch Inference** | • **Discount**: 50% off On-Demand input and output token prices.<br/>• **Quotas**: Uses separate Batch Inference quotas; **does not consume real-time On-Demand RPM/TPM quotas**.<br/>• **Input Format**: JSONL files stored in Amazon S3 (`recordId` + `modelInput`).<br/>• **Completion SLA**: Asynchronous processing targeted within 24 hours; monitor state transitions (`Completed`, `Failed`, `PartiallyCompleted`) via **Amazon EventBridge**. |
 | **SageMaker Large Model Inference (LMI) & AWS Inferentia2** | • **vLLM / TensorRT-LLM**: Support PagedAttention, continuous batching, tensor parallelism, and speculative decoding.<br/>• **AWS Inferentia2 (`ml.inf2`)**: Equipped with NeuronLink for high-speed inter-chip communication. Requires compiling models with the **AWS Neuron SDK (`torch-neuronx`)** specifying exact `batch_size`, `sequence_length`, and `tp_degree` (`tensor_parallel_degree`) at compile time. |
@@ -98,7 +98,7 @@ flowchart TD
 
 > [!WARNING]
 > **Exam Trap #3: Tagging Base Foundation Model ARNs for Cost Explorer Chargeback**
-> Distractors frequently suggest *"Attach AWS Cost Allocation Tags directly to the `anthropic.claude-3-5-sonnet` Foundation Model ARN for each department."* Base Foundation Model ARNs are shared AWS-owned resources and cannot be tagged per department.
+> Distractors frequently suggest *"Attach AWS Cost Allocation Tags directly to the `anthropic.claude-sonnet-4-6` Foundation Model ARN for each department."* Base Foundation Model ARNs are shared AWS-owned resources and cannot be tagged per department.
 > - **Correct Remediation**: Create one **Application Inference Profile** per department (`create_inference_profile`), tag the Application Inference Profile, and scope each department's IAM role to invoke only its assigned Application Inference Profile ARN.
 
 > [!WARNING]
@@ -118,5 +118,5 @@ flowchart TD
 
 > [!WARNING]
 > **Exam Trap #7: Missing Destination-Region IAM Permissions for Cross-Region Inference (CRIS)**
-> When switching from a single-region model ID (`anthropic.claude-3-5-sonnet-20241022-v2:0`) to a System-Defined CRIS profile (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`), calls fail with `AccessDeniedException` if the IAM policy restricts `Resource` strictly to `arn:aws:bedrock:us-east-1::foundation-model/*`.
+> When switching from a single-region model ID (`anthropic.claude-sonnet-4-6`) to a System-Defined CRIS profile (`us.anthropic.claude-sonnet-4-6`), calls fail with `AccessDeniedException` if the IAM policy restricts `Resource` strictly to `arn:aws:bedrock:us-east-1::foundation-model/*`.
 > - **Correct Remediation**: Grant `bedrock:InvokeModel*` on both the CRIS Inference Profile ARN in the source region AND the underlying Foundation Model ARNs in all destination regions covered by the profile (`us-east-1`, `us-east-2`, `us-west-2`), and ensure no AWS Organizations SCP blocks those peer regions.

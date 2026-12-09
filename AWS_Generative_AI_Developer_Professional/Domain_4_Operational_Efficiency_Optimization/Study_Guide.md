@@ -23,8 +23,8 @@ flowchart TD
     SemCache -- "Cache Miss" --> AsyncCheck{"2. Latency SLA Check<br/>Real-time or Async?"}
     AsyncCheck -- "Offline / Bulk (>24h SLA)" --> Batch["Amazon Bedrock Batch Inference<br/>(S3 JSONL Input/Output - 50% Discount)"]
     AsyncCheck -- "Interactive (<2s TTFT SLA)" --> Router["3. Bedrock Intelligent Prompt Router<br/>or Distilled Student Model"]
-    Router -- "Simple / Classification Prompt" --> Haiku["Small FM (Claude 3.5 Haiku / Nova Micro)<br/>+ Prompt Cache (cachePoint)"]
-    Router -- "Complex Reasoning Prompt" --> Sonnet["Frontier FM (Claude 3.5 Sonnet / Nova Pro)<br/>+ Prompt Cache (cachePoint)"]
+    Router -- "Simple / Classification Prompt" --> Haiku["Small FM (Claude Haiku 4.5 / Nova Micro)<br/>+ Prompt Cache (cachePoint)"]
+    Router -- "Complex Reasoning Prompt" --> Sonnet["Frontier FM (Claude Sonnet 4.6 / Nova Pro)<br/>+ Prompt Cache (cachePoint)"]
     Haiku --> KVCheck{"4. Prefix KV Cache Hit?<br/>(5-Min TTL Refreshed on Hit)"}
     Sonnet --> KVCheck
     KVCheck -- "Cache Read Hit" --> Discount["Up to 90% Input Token Discount<br/>& Up to 85% TTFT Reduction"]
@@ -51,8 +51,8 @@ Prompt caching is only activated if the token prefix preceding the `cachePoint` 
 
 | Model Family | Minimum Cacheable Prefix Tokens | Cache TTL (Refreshed on Hit) | Max Cache Checkpoints per Request | Read Discount vs Base Input | Write Premium vs Base Input |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Anthropic Claude 3.5 Sonnet / Claude 3.7 Sonnet / Claude 3 Opus** | 1,024 tokens | 5 minutes | Up to 4 | **90% discount** (0.10x base) | **+25% premium** (1.25x base) |
-| **Anthropic Claude 3.5 Haiku / Claude 3 Haiku** | 2,048 tokens | 5 minutes | Up to 4 | **90% discount** (0.10x base) | **+25% premium** (1.25x base) |
+| **Anthropic Claude Sonnet 4.6 / Claude Opus 4.8** | 1,024 tokens | 5 minutes | Up to 4 | **90% discount** (0.10x base) | **+25% premium** (1.25x base) |
+| **Anthropic Claude Haiku 4.5 / Claude Opus 4.6** | 4,096 tokens | 5 minutes | Up to 4 | **90% discount** (0.10x base) | **+25% premium** (1.25x base) |
 | **Amazon Nova Pro / Lite / Micro** | 1,024 tokens | 5 minutes | Up to 4 | **75%–90% discount** | **0%–25% premium** |
 
 > [!IMPORTANT]
@@ -92,7 +92,7 @@ bedrock_runtime = boto3.client(
 def invoke_with_multi_checkpoint_cache(
     static_policy_handbook: str,
     user_question: str,
-    model_id: str = "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+    model_id: str = "us.anthropic.claude-sonnet-4-6"
 ) -> dict:
     """
     Demonstrates optimal prompt ordering with cachePoint markers on both
@@ -195,10 +195,10 @@ def invoke_with_multi_checkpoint_cache(
 ### 3. Amazon Bedrock Intelligent Prompt Routing
 
 #### Dynamic Routing Within a Model Family
-In enterprise chat and assistant workloads, traffic typically follows a Pareto distribution: 60%–75% of incoming prompts are simple summarization, classification, formatting, or straightforward FAQ lookups that a smaller model (such as **Anthropic Claude 3.5 Haiku** or **Meta Llama 3.3 8B Instruct**) can answer with parity accuracy, while only 25%–40% require deep multi-step reasoning or complex code synthesis from a frontier model (**Claude 3.5 Sonnet** or **Llama 3.3 70B Instruct**).
+In enterprise chat and assistant workloads, traffic typically follows a Pareto distribution: 60%–75% of incoming prompts are simple summarization, classification, formatting, or straightforward FAQ lookups that a smaller model (such as **Anthropic Claude Haiku 4.5** or **Meta Llama 3.3 8B Instruct**) can answer with parity accuracy, while only 25%–40% require deep multi-step reasoning or complex code synthesis from a frontier model (**Claude Sonnet 4.6** or **Llama 3.3 70B Instruct**).
 
 **Amazon Bedrock Intelligent Prompt Routing** provides a managed router ARN that evaluates the semantic complexity and structural characteristics of each incoming prompt in real time (adding negligible single-digit millisecond overhead) and automatically dispatches the request to the optimal model within the same family:
-- **Anthropic Router**: Routes between Claude 3.5 Sonnet and Claude 3.5 Haiku.
+- **Anthropic Router**: Routes between Claude Sonnet 4.6 and Claude Haiku 4.5.
 - **Meta Llama Router**: Routes between Llama 3.1/3.3 70B and Llama 3.1/3.2 8B.
 - **Cost & Latency Impact**: Reduces overall inference spend by **up to 30%–50%** and lowers average latency without requiring custom classifier training or application-side routing heuristics.
 - **Response Observability**: The `Converse` or `InvokeModel` response metadata (and CloudWatch logs) records the exact underlying backing model that executed the request under the `trace.promptRouter.invokedModelId` field.
@@ -241,7 +241,7 @@ Suppose an enterprise application uses a Foundation Model with:
 
 ### 5. Model Distillation & Right-Sizing
 
-**Amazon Bedrock Model Distillation** automates the transfer of task-specific intelligence from a large, expensive **Teacher Model** (e.g., Anthropic Claude 3.5 Sonnet, Amazon Nova Premier/Pro, or Meta Llama 3.1 405B) to a smaller, faster **Student Model** (e.g., Claude 3.5 Haiku, Amazon Nova Micro/Lite, or Llama 3.1 8B):
+**Amazon Bedrock Model Distillation** automates the transfer of task-specific intelligence from a large, expensive **Teacher Model** (e.g., Anthropic Claude Sonnet 4.6, Amazon Nova Premier/Pro, or Meta Llama 3.1 405B) to a smaller, faster **Student Model** (e.g., Claude Haiku 4.5, Amazon Nova Micro/Lite, or Llama 3.1 8B):
 1. **Synthetic Data Generation & Teacher Labeling**: You provide an S3 dataset of unlabeled prompts (minimum 100 prompts, typically 1,000–10,000 domain-specific prompts) or historical invocation logs captured via **Bedrock Model Invocation Logging**.
 2. **Data Augmentation**: Bedrock optionally synthesizes diverse prompt variations and invokes the Teacher model to generate high-quality "golden" responses (including Chain-of-Thought reasoning traces).
 3. **Student Fine-Tuning**: Bedrock fine-tunes the Student model weights on the Teacher-generated input-output pairs.
@@ -278,7 +278,7 @@ $$\text{Total End-to-End Request Latency} = \text{Network/Guardrail Overhead} + 
 
 ### 2. Amazon Bedrock Latency-Optimized Inference
 
-For interactive, latency-critical workloads (such as real-time voice agents, customer service chat, and IDE code completion), Amazon Bedrock offers **Latency-Optimized Inference** for supported models (such as Anthropic Claude 3.5 Haiku, Meta Llama 3.1 405B/70B, and IBM Granite models).
+For interactive, latency-critical workloads (such as real-time voice agents, customer service chat, and IDE code completion), Amazon Bedrock offers **Latency-Optimized Inference** for supported models (such as Anthropic Claude Haiku 4.5, Meta Llama 3.1 405B/70B, and IBM Granite models).
 - **Configuration**: Pass `performanceConfig={"latency": "optimized"}` inside `converse`, `converse_stream`, `invoke_model`, or `invoke_model_with_response_stream`.
 - **How It Works**: Bedrock routes the request to specialized hardware configurations and optimized inference compilation paths (leveraging custom speculative decoding, tensor parallelism, and AWS Trainium2/Inferentia2 or high-bandwidth GPU clusters) without changing model weights or accuracy.
 - **No Code Refactoring**: Unlike SageMaker endpoint tuning, `performanceConfig` requires zero infrastructure management and works seamlessly with On-Demand and Cross-Region Inference profiles.
@@ -288,12 +288,12 @@ For interactive, latency-critical workloads (such as real-time voice agents, cus
 ### 3. Cross-Region Inference (CRIS)
 
 #### Solving Regional Quota Exhaustion (`ThrottlingException`)
-Every AWS account has regional On-Demand quotas for each model measured in **Requests Per Minute (RPM)** and **Tokens Per Minute (TPM)**. During traffic spikes, product launches, or regional capacity contention, calling a single regional model ID (e.g., `anthropic.claude-3-5-sonnet-20241022-v2:0` in `us-east-1`) can trigger HTTP 429 `ThrottlingException`.
+Every AWS account has regional On-Demand quotas for each model measured in **Requests Per Minute (RPM)** and **Tokens Per Minute (TPM)**. During traffic spikes, product launches, or regional capacity contention, calling a single regional model ID (e.g., `anthropic.claude-sonnet-4-6` in `us-east-1`) can trigger HTTP 429 `ThrottlingException`.
 
 **Cross-Region Inference (CRIS)** uses **System-Defined Inference Profiles** prefixed by geographic area:
-- `us.` (e.g., `us.anthropic.claude-3-5-sonnet-20241022-v2:0` — routes across `us-east-1`, `us-east-2`, `us-west-2`)
-- `eu.` (e.g., `eu.anthropic.claude-3-5-sonnet-20241022-v2:0` — routes across `eu-central-1`, `eu-west-1`, `eu-west-3`, etc., keeping all inference strictly within EU data residency boundaries)
-- `apac.` (e.g., `apac.anthropic.claude-3-5-sonnet-20241022-v2:0` — routes across APAC regions)
+- `us.` (e.g., `us.anthropic.claude-sonnet-4-6` — routes across `us-east-1`, `us-east-2`, `us-west-2`)
+- `eu.` (e.g., `eu.anthropic.claude-sonnet-4-6` — routes across `eu-central-1`, `eu-west-1`, `eu-west-3`, etc., keeping all inference strictly within EU data residency boundaries)
+- `jp.` / `au.` (e.g., `jp.anthropic.claude-sonnet-4-6` — routes within the Japan regions; `au.` within the Australia regions; older models used `apac.`)
 
 #### Architectural Characteristics of CRIS
 1. **Up to 2x+ Higher Quota Ceiling**: CRIS dynamically distributes traffic across multiple regions in the geography, providing double (or more) the baseline On-Demand RPM/TPM quota of a single region.
@@ -417,14 +417,14 @@ Amazon Bedrock automatically emits standard operational metrics to the `AWS/Bedr
 ### 2. Distributed Tracing & OpenTelemetry for GenAI
 
 In a multi-step agentic or RAG pipeline, a single user click might trigger:
-`API Gateway -> Lambda -> Titan Embeddings -> OpenSearch Serverless k-NN -> Bedrock Rerank -> Claude 3.5 Sonnet (Turn 1: Tool Call) -> Lambda Tool Execution (RDS Query) -> Claude 3.5 Sonnet (Turn 2: Final Synthesis) -> Bedrock Guardrails`.
+`API Gateway -> Lambda -> Titan Embeddings -> OpenSearch Serverless k-NN -> Bedrock Rerank -> Claude Sonnet 4.6 (Turn 1: Tool Call) -> Lambda Tool Execution (RDS Query) -> Claude Sonnet 4.6 (Turn 2: Final Synthesis) -> Bedrock Guardrails`.
 
 If end-to-end latency spikes from 2.5s to 11.0s, standard `AWS/Bedrock` metrics only show individual model calls—they cannot link those calls to a single user request or reveal whether the bottleneck was OpenSearch, RDS, or Turn 2 TTFT.
 
 #### Instrumenting with OpenTelemetry GenAI Semantic Conventions & AWS X-Ray
 Using the **AWS Distro for OpenTelemetry (ADOT)** and **Amazon CloudWatch Application Signals**, instrument every orchestration step with OpenTelemetry spans adhering to the `gen_ai.*` semantic conventions:
 - `gen_ai.system`: `"aws.bedrock"`
-- `gen_ai.request.model`: `"us.anthropic.claude-3-5-sonnet-20241022-v2:0"`
+- `gen_ai.request.model`: `"us.anthropic.claude-sonnet-4-6"`
 - `gen_ai.request.temperature`: `0.0`
 - `gen_ai.request.max_tokens`: `1024`
 - `gen_ai.usage.input_tokens`: `4512`
@@ -513,7 +513,7 @@ def traced_converse_stream(
 A frequent enterprise requirement on the AIP-C01 exam is attributing Amazon Bedrock costs across multiple internal business units, environments, or SaaS tenants.
 
 #### Pattern A: Application Inference Profiles + AWS Cost Allocation Tags (Native Billing Chargeback)
-Base Foundation Model ARNs (e.g., `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0`) and System-Defined CRIS Profiles are global AWS resources—**you cannot attach custom AWS resource tags directly to a base Foundation Model ARN**.
+Base Foundation Model ARNs (e.g., `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6`) and System-Defined CRIS Profiles are global AWS resources—**you cannot attach custom AWS resource tags directly to a base Foundation Model ARN**.
 
 To track costs natively in **AWS Cost Explorer**, **AWS Budgets**, and **AWS Cost and Usage Reports (CUR)** per department, project, or tenant:
 1. Call `bedrock.create_inference_profile()` to create an **Application Inference Profile** that wraps either a regional Foundation Model ARN or a System-Defined CRIS Profile ARN (`modelSource={'copyFrom': '...'}`).
@@ -549,7 +549,7 @@ def emit_finops_emf_log(
     Low-cardinality dimensions (Tier, FeatureName, ModelId) become real-time CloudWatch Metrics,
     while high-cardinality attributes (tenant_id) remain queryable in CloudWatch Logs Insights.
     """
-    # Example Claude 3.5 Sonnet pricing per token ($3/1M in, $15/1M out, $0.30/1M cache read, $3.75/1M cache write)
+    # Example Claude Sonnet 4.6 pricing per token ($3/1M in, $15/1M out, $0.30/1M cache read, $3.75/1M cache write)
     cost_usd = (
         (input_tokens * 3.00 / 1_000_000)
         + (output_tokens * 15.00 / 1_000_000)
@@ -595,11 +595,11 @@ def emit_finops_emf_log(
 | :--- | :--- | :--- |
 | Multi-turn agent sends a 25,000-token system prompt + tool catalog on every turn; TTFT is 4.5s and input token costs are excessive. | Redundant prefill KV computation on static prefix tokens. | Place static system instructions and tool definitions first, followed by a **Bedrock Prompt Cache (`cachePoint`)** before the dynamic user history. |
 | Customer support chatbot receives 500,000 daily FAQ questions where 65% are semantically equivalent ("How do I reset my password?" vs "Forgot my login passcode"). | Invoking the FM for repetitive questions that have already been answered. | Implement a **Semantic Cache** using **Amazon MemoryDB** or **ElastiCache for Valkey** with **Titan Text Embeddings V2** (cosine similarity $\ge 0.95$, scoped by `tenant_id`). |
-| General-purpose enterprise assistant uses Claude 3.5 Sonnet for all prompts, including simple 1-sentence greetings and basic text formatting. | Over-provisioning frontier model intelligence for simple prompts. | Switch the `modelId` to an **Amazon Bedrock Intelligent Prompt Router** ARN to dynamically route between Claude 3.5 Sonnet and Claude 3.5 Haiku. |
+| General-purpose enterprise assistant uses Claude Sonnet 4.6 for all prompts, including simple 1-sentence greetings and basic text formatting. | Over-provisioning frontier model intelligence for simple prompts. | Switch the `modelId` to an **Amazon Bedrock Intelligent Prompt Router** ARN to dynamically route between Claude Sonnet 4.6 and Claude Haiku 4.5. |
 | Nightly compliance job analyzes 2 million call transcripts stored in S3; results are only needed by 8:00 AM the next morning. | Using synchronous On-Demand API calls for non-urgent bulk workloads, causing throttling and paying full price. | Format transcripts as JSONL in S3 and run an **Amazon Bedrock Batch Inference** job for a **50% cost discount** and dedicated asynchronous queue execution. |
 | Interactive application experiences `ThrottlingException` (HTTP 429) during unpredictable marketing campaign spikes in `us-east-1`. | Exhausting single-region On-Demand RPM/TPM quotas. | Switch from the regional model ID to a **System-Defined Cross-Region Inference (CRIS) Profile** (`us.anthropic...`) to pool capacity across multiple US regions at no extra cost. |
 | Real-time voice agent requires the lowest possible Inter-Token Latency (ITL) on Bedrock without managing SageMaker GPUs. | Default inference routing prioritizes standard cluster utilization over minimum single-request latency. | Enable **Amazon Bedrock Latency-Optimized Inference** by passing `performanceConfig={'latency': 'optimized'}` in `ConverseStream`. |
 | Streaming response freezes for 1–2 seconds periodically whenever Bedrock Guardrails are attached to `ConverseStream`. | Guardrails default to `SYNCHRONOUS` buffering mode during streaming. | Set `guardrailConfig={'streamProcessingMode': 'ASYNCHRONOUS'}` so tokens stream immediately while Guardrails evaluate chunks in parallel. |
 | Self-hosted Llama 3.1 70B on SageMaker `ml.p4d.24xlarge` runs out of GPU memory at concurrency $>8$ and exhibits poor throughput. | Unquantized FP16 weights and contiguous KV-cache fragmentation. | Use the **SageMaker LMI (`vLLM` / `TensorRT-LLM`)** container with **AWQ/FP8 quantization**, **PagedAttention**, **continuous batching**, and **tensor parallelism**. |
-| FinOps team needs native AWS Cost Explorer chargeback and isolated CloudWatch metrics for 12 internal business units sharing Claude 3.5 Sonnet. | Base Foundation Model ARNs cannot be tagged per business unit. | Create 12 **Application Inference Profiles** (`create_inference_profile`), attach **AWS Cost Allocation Tags** to each profile, and enforce invocation via IAM policy. |
+| FinOps team needs native AWS Cost Explorer chargeback and isolated CloudWatch metrics for 12 internal business units sharing Claude Sonnet 4.6. | Base Foundation Model ARNs cannot be tagged per business unit. | Create 12 **Application Inference Profiles** (`create_inference_profile`), attach **AWS Cost Allocation Tags** to each profile, and enforce invocation via IAM policy. |
 | Aurora PostgreSQL `pgvector` HNSW query latency jumps from 12ms to 450ms after index size grows from 20 GB to 95 GB on a 64 GB RAM instance. | HNSW graph traversal pages heavily from network storage when index exceeds `shared_buffers`. | Migrate to an **Aurora Optimized Reads** instance (`db.r6gd` / `db.r7gd` / `db.r8gd`) with local NVMe SSD caching and/or apply half-precision (`halfvec`) quantization and tune `hnsw.ef_search`. |

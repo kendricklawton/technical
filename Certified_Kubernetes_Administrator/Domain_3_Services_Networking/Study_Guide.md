@@ -1,7 +1,7 @@
 # Domain 3: Services & Networking — In-Depth Master Study Guide
 
 **Exam Weight:** 20% of CKA  
-**Target Mastery:** The Kubernetes Network Model, CNI Plugins (Calico, Flannel, Cilium) on DigitalOcean Droplet VPC interfaces (`eth1`), kube-proxy internals (`iptables` vs `ipvs` vs eBPF), ClusterIP/NodePort/LoadBalancer/ExternalName/Headless Services, EndpointSlices, CoreDNS architecture and custom stub domains, Ingress Controllers and path/host routing, Kubernetes Gateway API (`GatewayClass`, `Gateway`, `HTTPRoute`, `GRPCRoute`, `ReferenceGrant`), and complete NetworkPolicy ingress/egress rules.
+**Target Mastery:** The Kubernetes Network Model, CNI Plugins (Calico, Flannel, Cilium) on DigitalOcean Droplet VPC interfaces (`eth1`), kube-proxy internals (`iptables` vs `nftables` vs eBPF; `ipvs` deprecated), ClusterIP/NodePort/LoadBalancer/ExternalName/Headless Services, EndpointSlices, CoreDNS architecture and custom stub domains, Ingress Controllers and path/host routing, Kubernetes Gateway API (`GatewayClass`, `Gateway`, `HTTPRoute`, `GRPCRoute`, `ReferenceGrant`), and complete NetworkPolicy ingress/egress rules.
 
 ---
 
@@ -75,7 +75,7 @@ flowchart TD
 
 - **ClusterIP**
   - **IP Allocation:** Virtual VIP from `service-cluster-ip-range` (e.g., `10.96.0.0/12`).
-  - **Routing Mechanism:** iptables DNAT or ipvs virtual server. Never responds to ping (ICMP)!
+  - **Routing Mechanism:** kube-proxy DNAT rules (iptables or nftables) or an eBPF service map. Never responds to ping (ICMP)!
   - **Node Port Range:** None
   - **Primary Use Case:** Internal East-West cluster communication.
 - **NodePort**
@@ -104,10 +104,11 @@ flowchart TD
   - Uses Linux Netfilter `PREROUTING`, `OUTPUT`, and `KUBE-SERVICES` chains.
   - Backing endpoints are chosen randomly with equal probability using the statistic module (`-m statistic --mode random --probability 0.5`).
   - Limitations: Evaluation is $O(N)$ sequential chain scanning. With 5,000+ services and 20,000+ endpoints, iptables kernel lock contention degrades throughput.
-- **`ipvs` mode:**
-  - Uses IP Virtual Server (IPVS) Netfilter transport-layer load balancing.
-  - Uses hash tables ($O(1)$ lookup time) regardless of fleet size.
-  - Supports advanced load-balancing algorithms: Round-Robin (`rr`), Least Connection (`lc`), Destination Hashing (`dh`), Source Hashing (`sh`), Shortest Expected Delay (`sed`), Never Queue (`nq`).
+- **`nftables` mode (GA since v1.33; the recommended Linux replacement for `ipvs`):**
+  - Programs a dedicated `ip kube-proxy` / `ip6 kube-proxy` nftables table using verdict maps, so service lookup does not scan one rule per Service the way iptables chains do, and rule updates are incremental instead of full `iptables-restore` rewrites.
+  - Requires Linux kernel 5.13+ (Ubuntu 24.04 ships 6.8). Enable it with `mode: "nftables"` in the `kube-proxy` ConfigMap (`config.conf`) followed by `kubectl -n kube-system rollout restart ds kube-proxy`; verify with `sudo nft list table ip kube-proxy`.
+  - Differences that break old runbooks: `iptables -t nat -L KUBE-SERVICES` is empty, and NodePort services are only reachable on the node's default IPs (not `127.0.0.1`).
+- **`ipvs` mode (deprecated in v1.35):** Still available but kube-proxy logs a deprecation warning at startup. Do not choose it for new clusters; migrate to `nftables`.
 - **Traffic Policy: `externalTrafficPolicy` vs `internalTrafficPolicy`:**
   - `externalTrafficPolicy: Cluster` (default): Traffic hitting any NodePort is routed to all endpoints cluster-wide. Incurs an extra network hop and masks original client source IP!
   - `externalTrafficPolicy: Local`: Traffic hitting `<NodeIP>:<NodePort>` is forwarded ONLY to local pods on that exact node. Preserves client source IP! If no pods exist on that node, packets are dropped.
@@ -121,8 +122,7 @@ flowchart TD
 - **Why EndpointSlices replaced Endpoints:** Legacy `Endpoints` object stored all backend IPs in a single API resource. When a single pod scaled or terminated in a 1,000-replica service, the entire megabyte-sized object had to be marshaled and transmitted to every node. `EndpointSlice` chunks backends into max 100 endpoints per slice.
 
 ```bash
-# Check service endpoints and slices
-kubectl get endpoints my-service
+# Check the Service's backends (the v1 Endpoints API is deprecated since v1.33; kubectl warns on it)
 kubectl get endpointslices -l kubernetes.io/service-name=my-service -o wide
 
 # Key debugging command: Verify selector matching
@@ -176,23 +176,17 @@ For a service `order-api` in namespace `ecommerce` with port `http` (8080):
 
 ## 5. Ingress Controllers & Ingress Resources
 
-An Ingress Controller (e.g. `ingress-nginx`, Traefik, Envoy Gateway, Cilium Ingress) operates as a reverse proxy interpreting `networking.k8s.io/v1` `Ingress` resources.
+An Ingress Controller (e.g. Traefik, HAProxy Ingress, F5 NGINX Ingress Controller, Cilium Ingress) operates as a reverse proxy interpreting `networking.k8s.io/v1` `Ingress` resources. The community `ingress-nginx` controller was retired in March 2026 (no further releases or security fixes), so new clusters should pick a maintained controller or move to Gateway API. The `Ingress` API itself is stable and still in the CKA curriculum.
 
-### Complete Production Ingress Spec with TLS & Path Rewriting
+### Complete Production Ingress Spec with TLS (Portable — No Controller Annotations)
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: api-gateway-ingress
   namespace: production
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
-    nginx.ingress.kubernetes.io/proxy-connect-timeout: "15"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik        # must match `kubectl get ingressclass`
   tls:
   - hosts:
     - api.corp.enterprise.com
@@ -201,14 +195,14 @@ spec:
   - host: api.corp.enterprise.com
     http:
       paths:
-      - path: /billing(/|$)(.*)
+      - path: /billing
         pathType: Prefix
         backend:
           service:
             name: billing-svc
             port:
               number: 8443
-      - path: /catalog(/|$)(.*)
+      - path: /catalog
         pathType: Prefix
         backend:
           service:
@@ -220,7 +214,10 @@ spec:
 ### Ingress Path Matching Types
 - `Exact`: Matches the URL path exactly and with case-sensitivity (e.g., `/orders` matches `/orders`, but NOT `/orders/` or `/orders/123`).
 - `Prefix`: Matches URL path prefix split by `/` delimiter (e.g., `/orders` matches `/orders`, `/orders/`, and `/orders/item/123`).
-- `ImplementationSpecific`: Delegated entirely to the IngressClass controller.
+- `ImplementationSpecific`: Delegated entirely to the IngressClass controller. Regex paths such as `/billing(/|$)(.*)` are only legal here; controllers with strict path validation reject them under `Prefix`/`Exact`.
+
+> [!NOTE]
+> Path rewriting, body-size limits, timeouts and canary weights are **not** part of the `Ingress` API — every controller implements them with its own annotations or CRDs, so manifests stop being portable. Gateway API standardises the same features (`HTTPRoute` `URLRewrite`/`RequestRedirect` filters, weighted `backendRefs`, timeouts), which is why the CKA curriculum now tests both.
 
 ---
 
@@ -370,7 +367,7 @@ from:
 
 1. **Service Selector Typo:**
    - Symptom: `curl <ClusterIP>` times out or returns `Connection Refused`.
-   - Action: Run `kubectl get endpoints <service-name>`. If `<none>`, inspect labels on pods (`kubectl get pods --show-labels`) and compare with `kubectl describe svc <service-name> | grep Selector`.
+   - Action: Run `kubectl get endpointslices -l kubernetes.io/service-name=<service-name>`. If the slice lists no endpoints, inspect labels on pods (`kubectl get pods --show-labels`) and compare with `kubectl describe svc <service-name> | grep Selector`.
 2. **CoreDNS Fails to Resolve:**
    - Symptom: Pod cannot resolve cluster services, but `curl <ClusterIP>` works.
    - Action: Check `kubectl get pods -n kube-system -l k8s-app=kube-dns`. Check logs: `kubectl logs -n kube-system -l k8s-app=kube-dns`. Look for loop detection crash (`plugin/loop: Loop detected`).

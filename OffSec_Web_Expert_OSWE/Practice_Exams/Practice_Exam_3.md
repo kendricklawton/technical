@@ -65,28 +65,28 @@ obj = pickle.loads(base64.b64decode(request.form['blob']))   # BUG: __reduce__ R
 
 **Q1.** Why is App A's reset token predictable?
 
-- A. `new Random(Environment.TickCount)` is a non-CSPRNG seeded by a guessable value, so the sequence is reproducible.
+- A. The token is stored in plaintext, which makes it predictable.
 - B. `Random.Next()` always returns the same number.
-- C. The token is stored in plaintext, which makes it predictable.
+- C. `new Random(Environment.TickCount)` is a non-CSPRNG seeded by a guessable value, so the sequence is reproducible.
 - D. `ToString("x8")` weakens an otherwise-secure value.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `System.Random` is not cryptographically secure and a `TickCount` seed is guessable, so tokens can be reproduced. `Next()` varies with state (B); storage format (C) and the hex formatting (D) are not the predictability cause.
+**C.** `System.Random` is not cryptographically secure and a `TickCount` seed is guessable, so tokens can be reproduced. `Next()` varies with state (B); storage format (A) and the hex formatting (D) are not the predictability cause.
 </details>
 
 ---
 
 **Q2.** The ViewState is MAC-protected. What makes forging it possible here?
 
-- A. The `machineKey` (validation/decryption keys) leaks via the path-traversal file read.
+- A. The TLS private key signs ViewState.
 - B. ViewState MAC can always be forged without any key.
-- C. The TLS private key signs ViewState.
+- C. The `machineKey` (validation/decryption keys) leaks via the path-traversal file read.
 - D. The reset token doubles as the ViewState key.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Leaking `web.config` exposes the keys needed to compute a valid MAC for a malicious ViewState. MAC cannot be forged without the key (B); TLS keys (C) and the reset token (D) do not sign ViewState.
+**C.** Leaking `web.config` exposes the keys needed to compute a valid MAC for a malicious ViewState. MAC cannot be forged without the key (B); TLS keys (A) and the reset token (D) do not sign ViewState.
 </details>
 
 ---
@@ -107,28 +107,28 @@ obj = pickle.loads(base64.b64decode(request.form['blob']))   # BUG: __reduce__ R
 
 **Q4.** App A's path traversal is significant because it:
 
-- A. Leaks `web.config` secrets that unlock the ViewState RCE — a chaining enabler, not RCE itself.
-- B. Directly executes commands on the server.
+- A. Directly executes commands on the server.
+- B. Leaks `web.config` secrets that unlock the ViewState RCE — a chaining enabler, not RCE itself.
 - C. Bypasses the ViewState MAC without keys.
 - D. Is only a low-impact information disclosure with no chain value.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The traversal leaks the keys that enable the forged-ViewState RCE — the pivotal chain link. It is not itself exec (B), does not bypass MAC without keys (C), and is far from low-impact given the chain (D).
+**B.** The traversal leaks the keys that enable the forged-ViewState RCE — the pivotal chain link. It is not itself exec (A), does not bypass MAC without keys (C), and is far from low-impact given the chain (D).
 </details>
 
 ---
 
 **Q5.** App B's reset poisoning works because:
 
-- A. The reset link is built from the attacker-controlled `Host` header, so the victim's link points to the attacker.
+- A. The victim's password is included in the link.
 - B. Flask encrypts the Host header, exposing the token.
 - C. The token is sent to the attacker by email automatically.
-- D. The victim's password is included in the link.
+- D. The reset link is built from the attacker-controlled `Host` header, so the victim's link points to the attacker.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Building the link from `request.headers['Host']` lets the attacker set the host so the victim's reset link (and token, when clicked/fetched) goes to the attacker. Flask does not encrypt the header (B); the mail goes to the victim, not attacker (C); the password is not in the link (D).
+**D.** Building the link from `request.headers['Host']` lets the attacker set the host so the victim's reset link (and token, when clicked/fetched) goes to the attacker. Flask does not encrypt the header (B); the mail goes to the victim, not attacker (C); the password is not in the link (A).
 </details>
 
 ---
@@ -149,70 +149,70 @@ obj = pickle.loads(base64.b64decode(request.form['blob']))   # BUG: __reduce__ R
 
 **Q7.** For App A, what must your exploit do before forging ViewState?
 
-- A. Fetch `web.config` via the traversal and parse out the validation/decryption keys.
-- B. Brute-force the MAC offline without keys.
+- A. Brute-force the MAC offline without keys.
+- B. Fetch `web.config` via the traversal and parse out the validation/decryption keys.
 - C. Disable ViewState MAC remotely.
 - D. Predict the reset token to derive the keys.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The script first leaks the keys via traversal, then uses them to forge. MAC brute force (B) is infeasible; you cannot disable MAC remotely (C); the reset token is unrelated to the keys (D).
+**B.** The script first leaks the keys via traversal, then uses them to forge. MAC brute force (A) is infeasible; you cannot disable MAC remotely (C); the reset token is unrelated to the keys (D).
 </details>
 
 ---
 
 **Q8.** Which debugger suits each app?
 
-- A. dnSpy for the .NET app; a Python debugger / `pdb` for the Flask app.
+- A. No debugger is permitted.
 - B. JDWP for both.
 - C. Xdebug for both.
-- D. No debugger is permitted.
+- D. dnSpy for the .NET app; a Python debugger / `pdb` for the Flask app.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** dnSpy debugs .NET; `pdb`/IDE debuggers suit Python. JDWP (B) is Java; Xdebug (C) is PHP; debugging is allowed (D is false).
+**D.** dnSpy debugs .NET; `pdb`/IDE debuggers suit Python. JDWP (B) is Java; Xdebug (C) is PHP; debugging is allowed (A is false).
 </details>
 
 ---
 
 **Q9.** App B's pickle endpoint requires authentication. How does your single-command exploit reach it?
 
-- A. First perform the host-header reset poisoning to take over an account, then submit the pickle in that session.
+- A. Brute-force the login before sending the pickle.
 - B. Call the pickle endpoint anonymously, since pickle ignores auth.
-- C. Brute-force the login before sending the pickle.
+- C. First perform the host-header reset poisoning to take over an account, then submit the pickle in that session.
 - D. Use the .NET ViewState token to authenticate to Flask.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The chain is bypass → authenticated RCE: take over an account via reset poisoning, then hit the authenticated pickle sink. The endpoint requires auth (B); brute force (C) is unnecessary given the bypass; a .NET token (D) does not authenticate to Flask.
+**C.** The chain is bypass → authenticated RCE: take over an account via reset poisoning, then hit the authenticated pickle sink. The endpoint requires auth (B); brute force (A) is unnecessary given the bypass; a .NET token (D) does not authenticate to Flask.
 </details>
 
 ---
 
 **Q10.** Which remediation set addresses both apps?
 
-- A. CSPRNG tokens + fix path traversal + protect/rotate machineKey (A); canonical reset host + never pickle untrusted data (B).
+- A. Rename `web.config` and the import endpoint.
 - B. Base64-encode ViewState and the pickle blob.
 - C. Add CAPTCHAs to the reset flows of both apps.
-- D. Rename `web.config` and the import endpoint.
+- D. CSPRNG tokens + fix path traversal + protect/rotate machineKey (A); canonical reset host + never pickle untrusted data (B).
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Each flaw gets its fix: secure randomness, stop traversal, protect keys (ASP.NET); build reset URLs from config and avoid `pickle` on untrusted input (Flask). Encoding (B), CAPTCHAs (C), and renaming (D) do not remediate the root causes.
+**D.** Each flaw gets its fix: secure randomness, stop traversal, protect keys (ASP.NET); build reset URLs from config and avoid `pickle` on untrusted input (Flask). Encoding (B), CAPTCHAs (C), and renaming (A) do not remediate the root causes.
 </details>
 
 ---
 
 **Q11.** Your App A exploit works only when you manually supply the leaked keys. What must change for full marks?
 
-- A. The script must perform the traversal and extract the keys itself, then forge ViewState — no manual input.
-- B. Nothing; manual key entry is acceptable.
+- A. Nothing; manual key entry is acceptable.
+- B. The script must perform the traversal and extract the keys itself, then forge ViewState — no manual input.
 - C. It should hardcode one set of keys for all targets.
 - D. It should ask the grader to run ysoserial.net separately.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Single-command automation means leaking the keys and forging within the script. Manual entry (B, D) and hardcoded keys (C) break reproducibility/automation.
+**B.** Single-command automation means leaking the keys and forging within the script. Manual entry (B, D) and hardcoded keys (C) break reproducibility/automation.
 </details>
 
 ---

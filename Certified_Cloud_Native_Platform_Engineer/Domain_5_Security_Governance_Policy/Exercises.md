@@ -2,40 +2,35 @@
 
 ---
 
-## Lab 1: Enforce Read-Only Root Filesystem with Kyverno ClusterPolicy
+## Lab 1: Enforce Read-Only Root Filesystem with a Kyverno ValidatingPolicy
 
 ### Objective
-Create a Kyverno `ClusterPolicy` in `Enforce` mode that mandates every container in non-system namespaces must specify `readOnlyRootFilesystem: true` within its `securityContext`.
+Create a Kyverno `ValidatingPolicy` (`policies.kyverno.io/v1`) with `validationActions: [Deny]` that mandates every container in non-system namespaces must specify `readOnlyRootFilesystem: true` within its `securityContext`.
 
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-readonly-rootfs
-  annotations:
-    policies.kyverno.io/category: Pod Security Standards (Restricted)
-    policies.kyverno.io/severity: medium
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: check-readonly-rootfs
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-              namespaces:
-                - "!kube-system"
-                - "!kube-public"
-                - "!kyverno"
-      validate:
-        message: "Root filesystem must be mounted read-only (readOnlyRootFilesystem: true). Use emptyDir volumes for writable scratch directories."
-        pattern:
-          spec:
-            containers:
-              - securityContext:
-                  readOnlyRootFilesystem: true
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true      # also report on existing pods (PolicyReports)
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kyverno]
+  validations:
+    - expression: "object.spec.containers.all(c, has(c.securityContext) && has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem == true)"
+      message: "Root filesystem must be mounted read-only (readOnlyRootFilesystem: true). Use emptyDir volumes for writable scratch directories."
 ```
 
 ### Verification
@@ -67,7 +62,7 @@ EOF
 Configure an `ExternalSecret` resource that pulls a secret key from an existing `ClusterSecretStore` and generates a native Kubernetes Secret.
 
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: api-gateway-credentials
@@ -104,36 +99,47 @@ kubectl get secret synced-gateway-secret -n default -o yaml
 ## Lab 3: Cryptographic Image Signature Verification Policy
 
 ### Objective
-Enforce a Kyverno image verification rule requiring all images from `ghcr.io/my-org/*` to be cryptographically signed by Cosign using a public key stored in a Kubernetes Secret.
+Enforce a Kyverno `ImageValidatingPolicy` (`policies.kyverno.io/v1`) requiring all images from `ghcr.io/my-org/*` to be cryptographically signed with the platform team's Cosign key pair (public key file `cosign.pub`).
 
-```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+```bash
+# ImageValidatingPolicy has no Secret reference for keys: embed the PEM public key inline
+# (cosign.pub comes from `COSIGN_PASSWORD="" cosign generate-key-pair` or the platform team).
+PUBKEY=$(sed 's/^/            /' cosign.pub)
+kubectl apply -f - <<EOF
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: verify-cosign-signature
 spec:
-  validationFailureAction: Enforce
-  webhookTimeoutSeconds: 30
-  rules:
-    - name: verify-image-sig
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-      verifyImages:
-        - imageReferences:
-            - "ghcr.io/my-org/*"
-          attestors:
-            - entries:
-                - keys:
-                    secret:
-                      name: cosign-public-key
-                      namespace: kyverno
+  webhookConfiguration:
+    timeoutSeconds: 30
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "ghcr.io/my-org/*"
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+${PUBKEY}
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: "Image is not signed by the platform Cosign key."
+EOF
+kubectl get imagevalidatingpolicies verify-cosign-signature
 ```
 
 ### Verification
 ```bash
-kubectl apply -f verify-image-sig.yaml
-kubectl get clusterpolicies
+kubectl get imagevalidatingpolicies
+# An unsigned image from the protected registry path must be denied at admission:
+kubectl run unsigned-test --image=ghcr.io/my-org/unsigned:1.0 --restart=Never
+# Expected: admission webhook "...kyverno..." denied the request: Image is not signed by the platform Cosign key.
 ```

@@ -1,6 +1,6 @@
 # CKA Master Cheat Sheet — High-Speed CLI & Exam Reference
 
-This reference contains every imperative command, shell alias, JSONPath query, `etcdctl` operation, `kubeadm` upgrade workflow, and node debugging procedure needed to pass the **Certified Kubernetes Administrator (CKA)** exam with time to spare.
+This reference contains every imperative command, shell alias, JSONPath query, `etcdctl`/`etcdutl` operation, `kubeadm` upgrade workflow, and node debugging procedure needed to pass the **Certified Kubernetes Administrator (CKA)** exam with time to spare.
 
 ---
 
@@ -115,7 +115,8 @@ k create deploy frontend --image=nginx:1.26 --replicas=3 $do > deploy.yaml
 k scale deploy frontend --replicas=5
 
 # Update container image and record revision annotation
-k set image deploy/frontend nginx=nginx:1.27 --record
+k set image deploy/frontend nginx=nginx:1.27
+k annotate deploy/frontend kubernetes.io/change-cause="nginx 1.27"   # --record is deprecated; set change-cause explicitly
 
 # Check rollout status & revision history
 k rollout status deploy/frontend
@@ -312,22 +313,21 @@ sudo grep -E "listen-client-urls|cert-file|key-file|trusted-ca-file|data-dir" /e
 
 ### Step 2: Take an `etcd` Snapshot Backup
 ```bash
-ETCDCTL_API=3 sudo etcdctl snapshot save /opt/etcd-backup.db \
+# `snapshot save` talks to the live member -> etcdctl with the TLS flags from etcd.yaml (API v3 is the default)
+sudo etcdctl snapshot save /opt/etcd-backup.db \
   --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key
 
-# Verify the snapshot integrity
-ETCDCTL_API=3 sudo etcdctl snapshot status /opt/etcd-backup.db --write-out=table
-# (Or on newer distros with etcdutl):
+# Verify the snapshot offline. etcd 3.6 (shipped with Kubernetes v1.37) removed `etcdctl snapshot status|restore`
 sudo etcdutl snapshot status /opt/etcd-backup.db --write-out=table
 ```
 
 ### Step 3: Restore `etcd` Snapshot to a New Directory
 ```bash
-# 1. Restore snapshot into a NEW host directory (e.g., /var/lib/etcd-from-backup)
-ETCDCTL_API=3 sudo etcdctl snapshot restore /opt/etcd-backup.db \
+# 1. Restore snapshot into a NEW host directory with etcdutl (offline file operation, no TLS flags)
+sudo etcdutl snapshot restore /opt/etcd-backup.db \
   --data-dir=/var/lib/etcd-from-backup
 
 # 2. Edit /etc/kubernetes/manifests/etcd.yaml so the volume `etcd-data` hostPath points to the new directory:
@@ -345,15 +345,16 @@ k get pods -n kube-system
 
 ---
 
-## 7. `kubeadm` Cluster Minor Version Upgrade Checklist (e.g., `1.31.0` -> `1.31.1`)
+## 7. `kubeadm` Cluster Minor Version Upgrade Checklist (e.g., `1.36.4` -> `1.37.2`)
 
 ### On the Control Plane Node:
 ```bash
 # 1. Drain the control plane node
 kubectl drain cp-node --ignore-daemonsets
 
-# 2. SSH to the control plane node and update package index
+# 2. SSH to the control plane node. pkgs.k8s.io repos are per-minor: switch the channel before a minor upgrade
 ssh cp-node
+sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
 sudo apt-get update
 
 # 3. Check available versions in the Kubernetes apt repo
@@ -361,18 +362,18 @@ sudo apt-cache madison kubeadm
 
 # 4. Upgrade kubeadm first
 sudo apt-mark unhold kubeadm
-sudo apt-get install -y kubeadm=1.31.1-1.1
+sudo apt-get install -y kubeadm=1.37.2-1.1
 sudo apt-mark hold kubeadm
 
 # 5. Verify upgrade plan and apply the control plane upgrade
 sudo kubeadm version
 sudo kubeadm upgrade plan
-sudo kubeadm upgrade apply v1.31.1   # Wait for "[upgrade/successful] SUCCESS!"
+sudo kubeadm upgrade apply v1.37.2   # Wait for "[upgrade/successful] SUCCESS!"
 # (Note: Check if question says `--etcd-upgrade=false`!)
 
 # 6. Upgrade kubelet and kubectl
 sudo apt-mark unhold kubelet kubectl
-sudo apt-get install -y kubelet=1.31.1-1.1 kubectl=1.31.1-1.1
+sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 sudo apt-mark hold kubelet kubectl
 
 # 7. Reload systemd and restart kubelet
@@ -391,9 +392,10 @@ kubectl drain worker-01 --ignore-daemonsets --delete-emptydir-data
 
 # 2. SSH to worker-01 and upgrade kubeadm
 ssh worker-01
+sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
 sudo apt-get update
 sudo apt-mark unhold kubeadm
-sudo apt-get install -y kubeadm=1.31.1-1.1
+sudo apt-get install -y kubeadm=1.37.2-1.1
 sudo apt-mark hold kubeadm
 
 # 3. Upgrade local kubelet configuration on the worker node (NOTE: `upgrade node`, NOT `upgrade apply`!)
@@ -401,7 +403,7 @@ sudo kubeadm upgrade node
 
 # 4. Upgrade kubelet and kubectl, then restart kubelet
 sudo apt-mark unhold kubelet kubectl
-sudo apt-get install -y kubelet=1.31.1-1.1 kubectl=1.31.1-1.1
+sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 sudo apt-mark hold kubelet kubectl
 sudo systemctl daemon-reload
 sudo systemctl restart kubelet
@@ -420,24 +422,24 @@ kubectl get nodes
 ```bash
 # Manage Helm repositories
 helm repo list
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add podinfo https://stefanprodan.github.io/podinfo
 helm repo update
 
 # Search charts and inspect values
-helm search repo nginx --versions
-helm show values bitnami/nginx > custom-values.yaml
+helm search repo podinfo --versions
+helm show values podinfo/podinfo > custom-values.yaml
 
 # Install, upgrade, list, and rollback releases
 helm list -A
 helm list -n web --pending          # Show stuck pending-install / pending-upgrade releases!
-helm install my-web bitnami/nginx -n web --create-namespace --version 18.1.0 -f custom-values.yaml --set replicaCount=3
-helm upgrade my-web bitnami/nginx -n web --set image.tag=1.27.0
+helm install my-web podinfo/podinfo -n web --create-namespace -f custom-values.yaml --set replicaCount=3
+helm upgrade my-web podinfo/podinfo -n web --reuse-values --set replicaCount=4   # --reuse-values keeps -f/--set from the last revision
 helm history my-web -n web
 helm rollback my-web 1 -n web
 helm uninstall my-web -n web
 
 # Render chart templates locally without installing
-helm template my-web bitnami/nginx -n web --set service.type=NodePort > rendered.yaml
+helm template my-web podinfo/podinfo -n web --set service.type=NodePort > rendered.yaml
 ```
 
 ### Kustomize
@@ -524,7 +526,7 @@ spec:
 # 1. When kube-apiserver is DOWN (kubectl returns "connection refused" on port 6443):
 sudo ls -la /etc/kubernetes/manifests/
 sudo crictl ps -a                       # List all containers including Exited/Failed ones!
-sudo crictl logs <container-id>         # Read why kube-apiserver or etcd crashed!
+sudo crictl logs $(sudo crictl ps -a --name kube-apiserver -q | head -1)   # Read why kube-apiserver crashed (use --name etcd for etcd)
 sudo tail -n 50 /var/log/pods/kube-system_kube-apiserver-*/*/*.log
 sudo tail -n 50 /var/log/pods/kube-system_etcd-*/*/*.log
 

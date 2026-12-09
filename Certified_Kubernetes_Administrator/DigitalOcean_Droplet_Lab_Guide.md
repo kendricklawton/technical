@@ -76,7 +76,7 @@ Because DigitalOcean bills Droplets **by the hour** (up to the monthly cap), you
 ## 3. Automated Provisioning with `doctl` & `cloud-init`
 
 ### Step 1: Create `cloud-init-k8s.yaml` on Your Local Workstation
-This `cloud-init` file automatically prepares Ubuntu 24.04 LTS Droplets with `containerd` (`SystemdCgroup = true`), kernel modules, sysctls, Kubernetes `v1.31` packages (`kubeadm`, `kubelet`, `kubectl`), `helm`, and configures `kubelet` to bind to `eth1`:
+This `cloud-init` file automatically prepares Ubuntu 24.04 LTS Droplets with containerd 2.x (Docker's `containerd.io` package, `SystemdCgroup = true` — Kubernetes v1.36+ no longer supports containerd 1.x, which is what Ubuntu 24.04's own `containerd` package ships), kernel modules, sysctls, Kubernetes `v1.37` packages (`kubeadm`, `kubelet`, `kubectl`), `helm`, and configures `kubelet` to bind to `eth1`:
 
 ```yaml
 #cloud-config
@@ -90,10 +90,9 @@ packages:
   - jq
   - socat
   - conntrack
-  - ipset
+  - nftables
   - nfs-common
   - bash-completion
-  - containerd
 
 write_files:
   - path: /etc/modules-load.d/k8s.conf
@@ -112,19 +111,31 @@ runcmd:
   - modprobe overlay
   - modprobe br_netfilter
   - sysctl --system
+  - mkdir -p -m 755 /etc/apt/keyrings
+  # containerd 2.x comes from Docker's apt repo (Ubuntu 24.04's own containerd package is 1.7.x)
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+  # pkgs.k8s.io repos are per minor version: v1.37 here, switch the path before every minor upgrade
+  - curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  - echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /' > /etc/apt/sources.list.d/kubernetes.list
+  # Helm's apt packages moved from baltocdn.com to Buildkite
+  - curl -fsSL https://packages.buildkite.com/helm-linux/helm-debian/gpgkey -o /etc/apt/keyrings/helm.asc
+  - echo 'deb [signed-by=/etc/apt/keyrings/helm.asc] https://packages.buildkite.com/helm-linux/helm-debian/any/ any main' > /etc/apt/sources.list.d/helm-stable-debian.list
+  - apt-get update
+  - apt-get install -y containerd.io kubelet kubeadm kubectl helm
+  - apt-mark hold containerd.io kubelet kubeadm kubectl
   - mkdir -p /etc/containerd
   - containerd config default > /etc/containerd/config.toml
-  - sed -i 's/SystemdCgroup = false/SystemdCgroup = true/g' /etc/containerd/config.toml
-  - systemctl enable --now containerd
+  - |
+    # containerd 2.x config (version 3): runc options live under io.containerd.cri.v1.runtime
+    if grep -q 'SystemdCgroup' /etc/containerd/config.toml; then
+      sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+    else
+      sed -i "/\[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc.options\]/a\            SystemdCgroup = true" /etc/containerd/config.toml
+    fi
+    grep -n 'SystemdCgroup = true' /etc/containerd/config.toml
+  - systemctl enable containerd
   - systemctl restart containerd
-  - mkdir -p -m 755 /etc/apt/keyrings
-  - curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.31/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-  - echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.31/deb/ /' > /etc/apt/sources.list.d/kubernetes.list
-  - curl https://baltocdn.com/helm/signing.asc | gpg --dearmor -o /usr/share/keyrings/helm.gpg
-  - echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" > /etc/apt/sources.list.d/helm-stable-debian.list
-  - apt-get update
-  - apt-get install -y kubelet kubeadm kubectl helm
-  - apt-mark hold kubelet kubeadm kubectl
   - |
     VPC_IP=$(ip -4 addr show eth1 | awk '/inet / {print $2}' | cut -d/ -f1)
     echo "KUBELET_EXTRA_ARGS=--node-ip=${VPC_IP}" > /etc/default/kubelet
@@ -197,11 +208,15 @@ mkdir -p $HOME/.kube
 cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
 chown $(id -u):$(id -g) $HOME/.kube/config
 
-# 6. Install Calico CNI configured for DigitalOcean eth1 interface
-kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/tigera-operator.yaml
-curl -sO https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/custom-resources.yaml
-# Pin Calico node IP detection to eth1
-kubectl apply -f custom-resources.yaml
+# 6. Install Calico CNI (latest release) configured for the DigitalOcean eth1 interface
+CALICO_VERSION=$(curl -s https://api.github.com/repos/projectcalico/calico/releases/latest | jq -r .tag_name)
+kubectl create -f "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/tigera-operator.yaml"
+curl -sO "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/custom-resources.yaml"
+# Pin Calico node IP detection to eth1 (otherwise it may pick the public eth0 address)
+sed -i 's/^  calicoNetwork:$/  calicoNetwork:\n    nodeAddressAutodetectionV4:\n      interface: eth1/' custom-resources.yaml
+grep -A3 'calicoNetwork:' custom-resources.yaml
+kubectl create -f custom-resources.yaml
+kubectl get tigerastatus   # wait for calico AVAILABLE=True
 ```
 
 > [!TIP]
@@ -210,7 +225,11 @@ kubectl apply -f custom-resources.yaml
 > CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 > curl -L --fail --remote-name-all https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-amd64.tar.gz
 > tar xzvfC cilium-linux-amd64.tar.gz /usr/local/bin
-> cilium install --version 1.16.3 --set devices=eth1
+> # No --version: the CLI installs the Cilium release it was built for (current stable).
+> # ipam.mode=kubernetes uses the kubeadm --pod-network-cidr (192.168.0.0/16); Cilium's default
+> # cluster-pool range 10.0.0.0/8 would overlap the DigitalOcean VPC (10.116.0.0/20).
+> cilium install --set devices=eth1 --set ipam.mode=kubernetes
+> cilium status --wait
 > ```
 
 ---

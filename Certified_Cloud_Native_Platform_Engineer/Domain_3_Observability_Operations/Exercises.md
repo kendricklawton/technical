@@ -12,7 +12,7 @@ Deploy an OpenTelemetry Collector instance that:
 4. Exports metrics to Prometheus via an in-cluster scrape endpoint `:8889`.
 
 ```yaml
-apiVersion: opentelemetry.io/v1alpha1
+apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
   name: platform-otel-collector
@@ -20,7 +20,7 @@ metadata:
 spec:
   mode: deployment
   replicas: 2
-  config: |
+  config:
     receivers:
       otlp:
         protocols:

@@ -34,7 +34,7 @@
 3. SQL03: capture/relay or RBCD to impersonate Administrator; reach DC02; DCSync.
 4. Standalones D/E/F each: `local.txt` + `proof.txt`, ignoring the planted decoys.
 
-**Pass line:** 70. Note the decoys are deliberate — distinguishing exploitable from non-exploitable findings is the skill under test.
+**Self-marking target:** about 70 raw points (scaled pass mark on the real exam: 400/500, raw equivalent varies). Note the decoys are deliberate — distinguishing exploitable from non-exploitable findings is the skill under test.
 
 ---
 
@@ -42,70 +42,70 @@
 
 **Q1.** JUMP01's login form lets `admin'--` log you in as admin. What class of flaw is this, and the immediate follow-up?
 
-- A. SQL injection in the auth query; pivot to UNION/stacked extraction or a file-write primitive for a shell.
-- B. Cross-site scripting; steal the admin cookie from another user.
+- A. Cross-site scripting; steal the admin cookie from another user.
+- B. SQL injection in the auth query; pivot to UNION/stacked extraction or a file-write primitive for a shell.
 - C. Broken session fixation; replay a known session ID.
 - D. A timing side channel; measure response deltas to extract the password.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `admin'--` commenting out the password check is classic auth-bypass SQLi; escalate to data extraction or a webshell write. It is server-side (not XSS, B), not session fixation (C), and not a timing channel (D).
+**B.** `admin'--` commenting out the password check is classic auth-bypass SQLi; escalate to data extraction or a webshell write. It is server-side (not XSS, A), not session fixation (C), and not a timing channel (D).
 </details>
 
 ---
 
 **Q2.** To reach APP02 you set up pivot A. Later you must reach `10.10.30.0/24` which only APP02 can see. What do you build?
 
-- A. A second (chained) pivot through APP02, adding a route for 10.10.30.0/24.
+- A. A UDP tunnel, since second-hop subnets require connectionless transport.
 - B. A direct Kali route to 10.10.30.0/24 over the first pivot only.
-- C. A UDP tunnel, since second-hop subnets require connectionless transport.
+- C. A second (chained) pivot through APP02, adding a route for 10.10.30.0/24.
 - D. Nothing; the first pivot already routes all internal subnets.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A double pivot chains a second agent/forward through APP02 and routes the deeper subnet. The first pivot cannot reach a subnet only APP02 sees (B, D), and UDP (C) is irrelevant to the topology.
+**C.** A double pivot chains a second agent/forward through APP02 and routes the deeper subnet. The first pivot cannot reach a subnet only APP02 sees (B, D), and UDP (A) is irrelevant to the topology.
 </details>
 
 ---
 
 **Q3.** APP02 holds an account with `msDS-AllowedToDelegateTo` set to a CIFS SPN on DC02. How do you abuse it?
 
-- A. `getST -spn cifs/DC02 -impersonate Administrator` to obtain a ticket as Administrator to that service.
+- A. AS-REP roast the account since delegation disables pre-auth.
 - B. Kerberoast the account and crack its password to log in to DC02.
-- C. AS-REP roast the account since delegation disables pre-auth.
+- C. `getST -spn cifs/DC02 -impersonate Administrator` to obtain a ticket as Administrator to that service.
 - D. DCSync directly, since delegation grants replication rights.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Constrained delegation lets the account request service tickets as any user to the allowed SPN; `getST -impersonate Administrator` yields admin access to CIFS on DC02. Roasting (B, C) and DCSync (D) are unrelated primitives here.
+**C.** Constrained delegation lets the account request service tickets as any user to the allowed SPN; `getST -impersonate Administrator` yields admin access to CIFS on DC02. Roasting (B, A) and DCSync (D) are unrelated primitives here.
 </details>
 
 ---
 
 **Q4.** On SQL03 you have a low-priv MSSQL login. `xp_cmdshell` is disabled and cannot be re-enabled. You want a crackable credential. Best move?
 
-- A. `xp_dirtree \\KALI\share` to coerce the service account's NetNTLMv2 hash to responder.
+- A. `LOAD_FILE` to read the SAM over the SQL connection.
 - B. `INTO OUTFILE` a webshell into the MSSQL data directory.
 - C. `COPY ... FROM PROGRAM` to run a command through MSSQL.
-- D. `LOAD_FILE` to read the SAM over the SQL connection.
+- D. `xp_dirtree \\KALI\share` to coerce the service account's NetNTLMv2 hash to responder.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `xp_dirtree` forces the service account to authenticate to your SMB listener (NetNTLMv2 capture), independent of `xp_cmdshell`. `INTO OUTFILE`/`LOAD_FILE` are MySQL (B, D); `COPY ... PROGRAM` is PostgreSQL (C).
+**D.** `xp_dirtree` forces the service account to authenticate to your SMB listener (NetNTLMv2 capture), independent of `xp_cmdshell`. `INTO OUTFILE`/`LOAD_FILE` are MySQL (B, A); `COPY ... PROGRAM` is PostgreSQL (C).
 </details>
 
 ---
 
 **Q5.** STANDALONE-D shows an unquoted service path, but every intermediate directory is non-writable. Procmon also shows the service failing to load `winhelp.dll` from its own writable folder. Correct conclusion?
 
-- A. The unquoted path is a decoy; pursue the writable-directory DLL hijack instead.
+- A. Both are dead ends; move to another box.
 - B. Force the unquoted path by making `C:\` writable with icacls.
-- C. Both are dead ends; move to another box.
+- C. The unquoted path is a decoy; pursue the writable-directory DLL hijack instead.
 - D. The DLL miss is irrelevant; only unquoted paths escalate on Windows.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A non-writable unquoted path is unexploitable (a planted decoy); the `NAME NOT FOUND` DLL in a writable folder is the real vector. You cannot arbitrarily make `C:\` writable (B); it is not a dead end (C); DLL hijacking is a valid escalation (D is false).
+**C.** A non-writable unquoted path is unexploitable (a planted decoy); the `NAME NOT FOUND` DLL in a writable folder is the real vector. You cannot arbitrarily make `C:\` writable (B); it is not a dead end (A); DLL hijacking is a valid escalation (D is false).
 </details>
 
 ---
@@ -126,14 +126,14 @@
 
 **Q7.** You double-pivoted successfully but `proxychains nmap -sS` through it returns nothing. Why?
 
-- A. SYN scans use raw sockets that SOCKS cannot proxy; use `-sT -Pn`.
+- A. The target subnet blocks all TCP; switch to UDP.
 - B. The second pivot dropped; restart both agents.
-- C. The target subnet blocks all TCP; switch to UDP.
+- C. SYN scans use raw sockets that SOCKS cannot proxy; use `-sT -Pn`.
 - D. nmap requires root through proxychains; re-run with sudo.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** proxychains only carries full TCP connects, so `-sS` fails silently — use `-sT -Pn`. The pivot is likely fine (B); nothing indicates a TCP block (C); sudo does not fix the SOCKS/raw-socket limitation (D).
+**C.** proxychains only carries full TCP connects, so `-sS` fails silently — use `-sT -Pn`. The pivot is likely fine (B); nothing indicates a TCP block (A); sudo does not fix the SOCKS/raw-socket limitation (D).
 </details>
 
 ---
@@ -154,56 +154,56 @@
 
 **Q9.** It is hour 5 and the AD set is slow going. Standalones are untouched. Strategically, what is often wiser?
 
-- A. Bank points on at least one standalone to guarantee a baseline before the AD set consumes the day.
-- B. Commit fully to the AD set and ignore standalones until it is done.
+- A. Commit fully to the AD set and ignore standalones until it is done.
+- B. Bank points on at least one standalone to guarantee a baseline before the AD set consumes the day.
 - C. Work all six machines one hour at a time in rotation.
 - D. Report the AD set as too hard and request different machines.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Banking a standalone (20) early de-risks the exam and relieves pressure. All-in on AD (B) risks zero if it stalls; strict rotation (C) prevents deep progress; machines are fixed (D).
+**B.** Banking a standalone (20) early de-risks the exam and relieves pressure. All-in on AD (A) risks zero if it stalls; strict rotation (C) prevents deep progress; machines are fixed (D).
 </details>
 
 ---
 
 **Q10.** STANDALONE-F: you adapted a public exploit and got a user shell. `reg query` shows both AlwaysInstallElevated keys set to 1. Escalation?
 
-- A. Build an MSI with msfvenom and install it with `msiexec /quiet /qn /i` for SYSTEM.
+- A. Only the HKLM key matters, so install regardless of HKCU.
 - B. Build an EXE and run it through msiexec to elevate.
-- C. Only the HKLM key matters, so install regardless of HKCU.
+- C. Build an MSI with msfvenom and install it with `msiexec /quiet /qn /i` for SYSTEM.
 - D. The keys are a decoy; AlwaysInstallElevated was removed years ago.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Both keys at 1 means any MSI installs as SYSTEM. It must be an MSI, not an EXE (B); both keys are required (C); the feature still exists (D).
+**C.** Both keys at 1 means any MSI installs as SYSTEM. It must be an MSI, not an EXE (B); both keys are required (A); the feature still exists (D).
 </details>
 
 ---
 
 **Q11.** Your captured NetNTLMv2 from SQL03 will not crack against rockyou. Alternative use (assuming a relay target exists and signing is off)?
 
-- A. Relay the authentication with ntlmrelayx to a host without SMB signing.
-- B. Convert the NetNTLMv2 to an NT hash for Pass-the-Hash.
+- A. Convert the NetNTLMv2 to an NT hash for Pass-the-Hash.
+- B. Relay the authentication with ntlmrelayx to a host without SMB signing.
 - C. Replay it directly as a Kerberos ticket.
 - D. Use it as the krbtgt key for a Golden Ticket.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** An uncrackable NetNTLMv2 can still be *relayed* to a signing-disabled target. NetNTLMv2 cannot be converted to an NT hash (B) or replayed as Kerberos (C); it is not the krbtgt key (D).
+**B.** An uncrackable NetNTLMv2 can still be *relayed* to a signing-disabled target. NetNTLMv2 cannot be converted to an NT hash (A) or replayed as Kerberos (C); it is not the krbtgt key (D).
 </details>
 
 ---
 
 **Q12.** You find credentials in STANDALONE-E's `ConsoleHost_history.txt`? No — it is Linux. Where is the Linux analogue of command-line credential leakage you should check?
 
-- A. Shell history files (`.bash_history`, `.zsh_history`) and process args via `ps`/`/proc`.
+- A. The DPAPI masterkey store in the user's home.
 - B. The Windows registry hive copied to the Linux host.
 - C. `C:\Users\*\AppData` mounted under `/mnt`.
-- D. The DPAPI masterkey store in the user's home.
+- D. Shell history files (`.bash_history`, `.zsh_history`) and process args via `ps`/`/proc`.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** On Linux, check shell history and process arguments (`ps aux`, `/proc/*/cmdline`). The registry (B), Windows AppData (C), and DPAPI (D) are Windows constructs.
+**D.** On Linux, check shell history and process arguments (`ps aux`, `/proc/*/cmdline`). The registry (B), Windows AppData (C), and DPAPI (A) are Windows constructs.
 </details>
 
 ---
@@ -238,70 +238,70 @@
 
 **Q15.** Across the exam you keep finding "interesting" files that lead nowhere. How should you treat planted decoys?
 
-- A. Verify exploitability quickly (permissions, versions, reachability) and move on if it fails a precondition.
-- B. Pursue every finding exhaustively regardless of preconditions.
+- A. Pursue every finding exhaustively regardless of preconditions.
+- B. Verify exploitability quickly (permissions, versions, reachability) and move on if it fails a precondition.
 - C. Assume all unusual files are decoys and ignore them.
 - D. Report decoys to the proctor for clarification.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Fast precondition checks separate real vectors from decoys without sinking hours. Exhaustive pursuit (B) is tunnel vision; ignoring everything (C) misses real vulns; the proctor (D) will not clarify.
+**B.** Fast precondition checks separate real vectors from decoys without sinking hours. Exhaustive pursuit (A) is tunnel vision; ignoring everything (C) misses real vulns; the proctor (D) will not clarify.
 </details>
 
 ---
 
 **Q16.** You reach APP02 but have no credentials yet — only a foothold shell. Best immediate enumeration for lateral movement?
 
-- A. Loot local creds/config, run BloodHound from the context, and check `whoami /priv` and delegation attributes.
+- A. Shut down APP02 to force failover to the DC.
 - B. Immediately DCSync the domain from APP02.
 - C. Password-spray the whole domain from APP02 at full speed.
-- D. Shut down APP02 to force failover to the DC.
+- D. Loot local creds/config, run BloodHound from the context, and check `whoami /priv` and delegation attributes.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Enumerate the new context (creds, privileges, delegation, BloodHound) to find the next edge. DCSync (B) needs rights you lack; fast spraying (C) locks accounts; shutting down a host (D) is destructive and pointless.
+**D.** Enumerate the new context (creds, privileges, delegation, BloodHound) to find the next edge. DCSync (B) needs rights you lack; fast spraying (C) locks accounts; shutting down a host (A) is destructive and pointless.
 </details>
 
 ---
 
 **Q17.** Your single Metasploit exploit use is still available at hour 20. STANDALONE-F already fell manually; the AD set is done; STANDALONE-D's DLL hijack is proving fiddly. Use it where?
 
-- A. On STANDALONE-D if a suitable Metasploit module reliably achieves what your manual attempt cannot.
-- B. Re-exploit STANDALONE-F to double-confirm.
+- A. Re-exploit STANDALONE-F to double-confirm.
+- B. On STANDALONE-D if a suitable Metasploit module reliably achieves what your manual attempt cannot.
 - C. On the DC, even though the AD set is complete.
 - D. Do not use it; unused Metasploit earns bonus points.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Spend it on the box still resisting you if a module fits. Re-exploiting a solved box (B) or the finished DC (C) is wasteful; there is no bonus for unused Metasploit (D).
+**B.** Spend it on the box still resisting you if a module fits. Re-exploiting a solved box (A) or the finished DC (C) is wasteful; there is no bonus for unused Metasploit (D).
 </details>
 
 ---
 
-**Q18.** You have 70 points at hour 21 (pass line reached). What is the highest-value use of remaining time?
+**Q18.** You have 70 raw points at hour 21 (around the usual passing range, but under scaled scoring the exact raw threshold for your exam set is unknown). What is the highest-value use of remaining time?
 
-- A. Verify and screenshot every proof, and shore up notes so the report is airtight.
+- A. Re-exploit solved boxes to collect duplicate proof.
 - B. Attempt a fourth standalone for extra credit beyond 100.
 - C. Stop immediately and log off to rest.
-- D. Re-exploit solved boxes to collect duplicate proof.
+- D. Verify and screenshot every proof, and shore up notes so the report is airtight.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** At the pass line, protect the win: complete, verified proof and notes prevent losing points to documentation gaps. There is no credit beyond the objectives (B); resting is fine but verification comes first (C); duplicates add nothing (D).
+**D.** Protect what you have first: complete, verified proof and notes prevent losing points to documentation gaps, and only then use leftover time to chase more points as margin against the scaled threshold. There is no fourth standalone or credit beyond 100 (B); resting is fine but verification comes first (C); duplicates add nothing (A).
 </details>
 
 ---
 
 **Q19.** STANDALONE-D's DLL hijack needs a malicious DLL exporting a specific function. If the exports are wrong, what happens?
 
-- A. The service may fail to load the DLL or crash; match the expected exports so it loads cleanly.
+- A. The service elevates you even on a failed load.
 - B. Windows auto-generates the missing exports at load time.
 - C. The DLL runs regardless, since exports are optional.
-- D. The service elevates you even on a failed load.
+- D. The service may fail to load the DLL or crash; match the expected exports so it loads cleanly.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A hijack DLL must satisfy the expected exports (often via a proxy/forwarder) or the load fails/crashes. Windows does not synthesise exports (B); exports are not optional for the sought symbol (C); a failed load does not elevate (D).
+**D.** A hijack DLL must satisfy the expected exports (often via a proxy/forwarder) or the load fails/crashes. Windows does not synthesise exports (B); exports are not optional for the sought symbol (C); a failed load does not elevate (A).
 </details>
 
 ---

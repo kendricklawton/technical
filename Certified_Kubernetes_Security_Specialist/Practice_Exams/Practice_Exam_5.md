@@ -241,9 +241,11 @@ rules: []
 
 **Solution:**
 ```bash
-grep -q "readOnlyPort: 0" /var/lib/kubelet/config.yaml || echo "readOnlyPort: 0" >> /var/lib/kubelet/config.yaml
+# Overwrite an existing readOnlyPort line (appending a duplicate key breaks strict config decoding)
+sed -i 's/^readOnlyPort:.*/readOnlyPort: 0/' /var/lib/kubelet/config.yaml
+grep -q '^readOnlyPort:' /var/lib/kubelet/config.yaml || echo 'readOnlyPort: 0' >> /var/lib/kubelet/config.yaml
 systemctl restart kubelet
-ss -tulpn | grep 10255 (Must return nothing)
+ss -tlnp | grep -w 10255 || echo "port 10255 closed"   # must print only "port 10255 closed"
 ```
 
 ---
@@ -293,29 +295,33 @@ spec:
 
 ### Task 13: Kyverno Disallowing HostPath Mounts (Weight: 6%)
 **Context:** `kubectl config use-context cks-cluster`  
-**Scenario:** Create a Kyverno `ClusterPolicy` blocking any pod that attempts to mount a `hostPath` volume.
+**Scenario:** Create a Kyverno `ValidatingPolicy` (`policies.kyverno.io/v1`) blocking any pod outside `kube-system` that attempts to mount a `hostPath` volume.
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: disallow-hostpath
 spec:
-  validationFailureAction: Enforce
-  rules:
-    - name: validate-no-hostpath
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: ["!kube-system"]
-      validate:
-        message: "hostPath volumes are prohibited."
-        pattern:
-          spec:
-            =(volumes):
-              - =(hostPath): "!*"
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true      # also report on existing pods (PolicyReports)
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system]
+  validations:
+    - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
+      message: "hostPath volumes are prohibited."
 ```
 
 ---

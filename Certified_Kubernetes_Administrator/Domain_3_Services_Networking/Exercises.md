@@ -47,19 +47,25 @@ spec:
 ```bash
 kubectl apply -f finance-netpol.yaml
 # Test connection from non-matching pod (must fail with timeout)
-kubectl run test-fail -n payment --image=busybox:1.28 --rm -it -- restart=Never -- nc -zvw3 finance-vault.finance 8443
+kubectl run test-fail -n payment --image=busybox:1.36 --rm -it --restart=Never -- nc -zvw3 finance-vault.finance 8443
 ```
 
 ---
 
-## Exercise 2: NGINX Ingress Controller with Path-Based Routing & TLS Termination
+## Exercise 2: Ingress Controller with Path-Based Routing & TLS Termination
 ### Objective
-Expose `order-service:8080` under path `/orders` and `customer-service:8081` under path `/customers` with TLS certificate `api-tls-cert`.
+Install a maintained Ingress controller with Helm (the community `ingress-nginx` controller was retired in March 2026), then expose `order-service:8080` under path `/orders` and `customer-service:8081` under path `/customers` in namespace `ecommerce` with TLS certificate `api-tls-cert`.
 
 ### Solution
 ```bash
+# Install Traefik (creates IngressClass "traefik"); on DigitalOcean Droplets without a cloud LB, use NodePort
+helm repo add traefik https://traefik.github.io/charts
+helm repo update
+helm install traefik traefik/traefik -n traefik --create-namespace --set service.type=NodePort
+kubectl get ingressclass
+
 # Generate TLS secret
-openssl req -x509 -nodes -days 365 -newkey rsa:2048   -keyout tls.key -out tls.crt -subj "/CN=shop.example.com"
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout tls.key -out tls.crt -subj "/CN=shop.example.com" -addext "subjectAltName=DNS:shop.example.com"
 kubectl create secret tls api-tls-cert -n ecommerce --key tls.key --cert tls.crt
 ```
 
@@ -69,10 +75,8 @@ kind: Ingress
 metadata:
   name: shop-ingress
   namespace: ecommerce
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   tls:
   - hosts:
     - shop.example.com
@@ -81,14 +85,14 @@ spec:
   - host: shop.example.com
     http:
       paths:
-      - path: /orders(/|$)(.*)
+      - path: /orders
         pathType: Prefix
         backend:
           service:
             name: order-service
             port:
               number: 8080
-      - path: /customers(/|$)(.*)
+      - path: /customers
         pathType: Prefix
         backend:
           service:
@@ -96,6 +100,15 @@ spec:
             port:
               number: 8081
 ```
+
+### Verification
+```bash
+kubectl describe ingress shop-ingress -n ecommerce   # both paths list backend endpoints, TLS secret shown
+HTTPS_PORT=$(kubectl get svc traefik -n traefik -o jsonpath='{.spec.ports[?(@.name=="websecure")].nodePort}')
+NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+curl -k --resolve "shop.example.com:${HTTPS_PORT}:${NODE_IP}" "https://shop.example.com:${HTTPS_PORT}/orders"
+```
+The backends receive the full `/orders...` path. If an application needs the prefix stripped, that is controller-specific (a Traefik `Middleware`) in the Ingress world, or a portable `URLRewrite` filter on a Gateway API `HTTPRoute`.
 
 ---
 
@@ -155,9 +168,9 @@ spec:
 A service `analytics-svc` returns `503 Service Unavailable` or `connection refused`. Identify and fix the selector mismatch.
 
 ```bash
-# Step 1: Check service endpoints
-kubectl get endpoints analytics-svc
-# If <none>, examine service selector
+# Step 1: Check the Service's EndpointSlices (the v1 Endpoints API is deprecated)
+kubectl get endpointslices -l kubernetes.io/service-name=analytics-svc
+# If ENDPOINTS shows <unset> or no addresses, examine the service selector
 kubectl get svc analytics-svc -o yaml | grep -A 3 selector
 
 # Step 2: Compare with pod labels

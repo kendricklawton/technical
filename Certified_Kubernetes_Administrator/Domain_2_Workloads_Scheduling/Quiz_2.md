@@ -1,111 +1,129 @@
 # Domain 2 — Quiz 2: Scheduling, Taints & Tolerations, Node/Pod Affinity, PriorityClass & PDB
 
-Test your mastery of Kubernetes scheduling mechanics, taints and tolerations, affinity rules, preemption, and voluntary disruption budgets.
+**Exam:** Certified Kubernetes Administrator (CKA) — Kubernetes v1.37
+**Domain weight:** 15% (Workloads & Scheduling)
+**Format:** 12 scenario questions · answers hidden · full distractor analysis
 
 ---
 
-### Question 1
-You apply the taint `dedicated=ml:NoSchedule` to `worker-03` and add a matching `toleration` to your `ml-training` Deployment. However, when you scale `ml-training` to 3 replicas, 2 of the Pods get scheduled onto `worker-01` and `worker-02` instead of `worker-03`. Why did this happen, and how do you fix it?
+### Question 1: Dedicating nodes to one workload
 
-A. `NoSchedule` only applies to DaemonSets; change the taint effect to `NoExecute`.  
-B. A **Toleration** only *permits* a Pod to schedule onto a tainted node—it does **not** attract or restrict the Pod to that node. To force `ml-training` Pods onto `worker-03`, you must **also** label `worker-03` and configure `nodeSelector` or `nodeAffinity` (`requiredDuringSchedulingIgnoredDuringExecution`) on the Deployment.  
-C. You must restart `kube-scheduler` after adding a taint.  
-D. `worker-01` and `worker-02` must also be tainted with `dedicated=ml:NoSchedule`.
+Nodes `gpu-01` and `gpu-02` are labeled `accelerator=nvidia-l4` and tainted `dedicated=ml:NoSchedule`. Deployment `trainer` (4 replicas) has a matching toleration, yet two replicas landed on general-purpose nodes. Requirement: `trainer` Pods may run **only** on the GPU nodes, and other workloads must stay off the GPU nodes.
+
+**Which change meets both parts of the requirement?**
+
+- **A.** Change the taint effect to `NoExecute`, so that Pods tolerating the taint are pulled onto the tainted GPU nodes
+- **B.** Keep the taint and toleration, and add required node affinity (or a `nodeSelector`) for `accelerator=nvidia-l4`
+- **C.** Replace the toleration with required node affinity for `accelerator=nvidia-l4`, so the selector alone places Pods
+- **D.** Taint every general-purpose node with `dedicated=general:NoSchedule` so that `trainer` Pods are repelled from them
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: B**
 
-**Explanation:**  
-- **Taints + Tolerations** repel *other* Pods from `worker-03`, and allow `ml-training` to land on `worker-03`.
-- **Node Affinity / `nodeSelector`** attracts/restricts `ml-training` so it can *only* land on `worker-03`.
-To dedicate a node exclusively to a specific workload, you must combine **both** Taints/Tolerations and Node Affinity/`nodeSelector`.
+#### Explanation
+What does each mechanism do? A **taint** repels Pods that lack a matching toleration — it keeps *others* off the GPU nodes. A **toleration** merely *permits* `trainer` to land there; it never attracts it. **Node affinity / `nodeSelector`** restricts `trainer` to nodes with the label. Dedicating nodes needs both halves: taint + toleration (others out) and affinity (this workload in).
+
+```yaml
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: accelerator
+          operator: In
+          values: ["nvidia-l4"]
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: `NoExecute` additionally evicts non-tolerating Pods already on the node; it still attracts nothing, so replicas keep landing elsewhere.
+- **Why C is incorrect**: Without the toleration, the `dedicated=ml:NoSchedule` taint repels `trainer` from the only nodes its affinity allows, so the Pods stay `Pending`.
+- **Why D is incorrect**: Every other workload lacks that toleration too, so it would be repelled from the general-purpose nodes — breaking the rest of the cluster.
 </details>
 
 ---
 
-### Question 2
-A worker node `worker-02` currently has 5 running Pods (`pod-a`, `pod-b`, `pod-c`, `pod-d`, `pod-e`), none of which have any custom `tolerations`. You execute:
-```bash
-kubectl taint nodes worker-02 maintenance=true:NoSchedule
-```
-What happens to the 5 Pods already running on `worker-02`?
+### Question 2: Applying a NoExecute taint to a busy node
 
-A. All 5 Pods are immediately evicted from `worker-02`.  
-B. All 5 Pods are evicted after 300 seconds.  
-C. **Nothing** happens to the 5 already-running Pods; they continue running normally on `worker-02`, and only **new** unscheduled Pods without a matching toleration are prevented from scheduling onto `worker-02`.  
-D. Only `BestEffort` Pods are evicted.
+Node `worker-02` runs four Pods:
+
+- `node-agent` — DaemonSet Pod whose template tolerates every taint (`operator: Exists`, no key)
+- `api-1` and `api-2` — no tolerations
+- `batch-7` — toleration `{key: maintenance, operator: Exists, effect: NoExecute, tolerationSeconds: 600}`
+
+An administrator runs `kubectl taint nodes worker-02 maintenance=true:NoExecute`.
+
+**What happens to these Pods?**
+
+- **A.** All four Pods are evicted at once, because a `NoExecute` taint ignores tolerations on Pods that are already running
+- **B.** Nothing happens to running Pods; `NoExecute`, like `NoSchedule`, only blocks new Pods from scheduling onto the node
+- **C.** `api-1` and `api-2` are evicted after the default 300 seconds, `batch-7` after 600 seconds, and `node-agent` keeps running
+- **D.** `api-1` and `api-2` are evicted immediately, `batch-7` is evicted after 600 seconds, and `node-agent` keeps running
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: C**
+**Correct Answer: D**
 
-**Explanation:**  
-- `NoSchedule` only affects the scheduling of **new** Pods; it never evicts Pods already running on the node.
-- `NoExecute` both prevents new Pods from scheduling **and** immediately evicts already-running Pods that do not tolerate the taint (or evicts them after `tolerationSeconds` if they have a time-bounded toleration).
+#### Explanation
+How does `NoExecute` treat Pods that are *already running*? Pods without a matching toleration are evicted **immediately**; Pods whose toleration sets `tolerationSeconds` stay bound for that long and are then evicted; Pods that tolerate the taint without a time limit stay indefinitely. `node-agent`'s bare `operator: Exists` toleration matches every taint.
+
+#### Distractor Analysis
+- **Why A is incorrect**: Tolerations are honored for running Pods; `node-agent` tolerates the taint and stays.
+- **Why B is incorrect**: That describes `NoSchedule`; `NoExecute` also evicts running Pods that do not tolerate it.
+- **Why C is incorrect**: The 300-second default comes from tolerations that admission adds automatically for the `not-ready` and `unreachable` taints only; Pods without any toleration for `maintenance` leave immediately.
 </details>
 
 ---
 
-### Question 3
-In a Pod's `nodeAffinity` configuration under `requiredDuringSchedulingIgnoredDuringExecution`, you see **two** entries under `nodeSelectorTerms[]`, and the first `nodeSelectorTerm` contains **two** entries under `matchExpressions[]`:
+### Question 3: Evaluating node affinity terms
+
+A Pod has this required node affinity:
 
 ```yaml
 nodeSelectorTerms:
 - matchExpressions:
-  - key: zone
+  - key: topology.kubernetes.io/zone
     operator: In
-    values: ["us-east-1a"]
-  - key: disk
+    values: ["zone-a"]
+  - key: disktype
     operator: In
     values: ["ssd"]
 - matchExpressions:
   - key: gpu
     operator: Exists
 ```
-How does `kube-scheduler` evaluate multiple `nodeSelectorTerms` versus multiple `matchExpressions`?
 
-A. Both `nodeSelectorTerms` and `matchExpressions` are evaluated with logical **AND**.  
-B. Multiple `nodeSelectorTerms` are evaluated with logical **OR**, while multiple `matchExpressions` within a single `nodeSelectorTerm` are evaluated with logical **AND**.  
-C. Multiple `nodeSelectorTerms` are evaluated with logical **AND**, while multiple `matchExpressions` are evaluated with logical **OR**.  
-D. Both are evaluated with logical **OR**.
+Node labels: `n1` (zone-a, disktype=ssd) · `n2` (zone-a, disktype=hdd) · `n3` (zone-b, disktype=ssd, gpu=l4) · `n4` (zone-b, disktype=hdd).
+
+**Which nodes are eligible for this Pod?**
+
+- **A.** `n1` and `n3` — the terms are ORed, and the expressions inside one term are ANDed
+- **B.** `n1` only — the first term that matches any node wins, and later terms are fallbacks
+- **C.** `n1`, `n2`, and `n3` — expressions inside a term are ORed, and the terms are ORed
+- **D.** `n3` only — expressions inside a term are ORed, and both terms must match a node
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: A**
 
-**Explanation:**  
-- **Multiple `nodeSelectorTerms[]` = Logical OR:** A node matches if it satisfies *either* Term 1 *or* Term 2.
-- **Multiple `matchExpressions[]` inside one term = Logical AND:** To satisfy Term 1, a node must have `zone=us-east-1a` **AND** `disk=ssd`.
-Thus, the Pod above will schedule onto a node that has (`zone=us-east-1a` AND `disk=ssd`) **OR** (`gpu` label exists).
+#### Explanation
+How does the scheduler combine the pieces? A node satisfies the rule if it matches **any one** `nodeSelectorTerm` (OR), and it matches a term only if it satisfies **every** `matchExpression` in that term (AND). `n1` matches term 1 (zone-a AND ssd); `n3` matches term 2 (has `gpu`). `n2` fails term 1 on `disktype`, and `n4` matches neither term.
+
+#### Distractor Analysis
+- **Why B is incorrect**: Terms are not ordered fallbacks; they are evaluated together as a logical OR, so `n3` is eligible too.
+- **Why C is incorrect**: Expressions inside one term are ANDed, so `n2` (hdd) does not satisfy term 1.
+- **Why D is incorrect**: It inverts both rules; terms are ORed, so a node never needs to match both terms.
 </details>
 
 ---
 
-### Question 4
-What does the `IgnoredDuringExecution` suffix in `requiredDuringSchedulingIgnoredDuringExecution` mean?
+### Question 4: Hard anti-affinity with more replicas than nodes
 
-A. `kubelet` ignores container exit codes after scheduling.  
-B. If a node's labels are changed or removed **after** a Pod is already scheduled and running on that node, the Pod will **continue running** on the node and will not be evicted.  
-C. Taints are ignored when the Pod is running.  
-D. Resource limits are ignored during scheduling.
+A cluster has three worker nodes (all in one zone); the control plane must not run workloads. Deployment `redis-cluster` was scaled to **4** replicas with this rule, and the fourth Pod is `Pending`:
 
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-**Explanation:**  
-`requiredDuringScheduling` means the affinity rule must be met at the time `kube-scheduler` binds the Pod to a node. `IgnoredDuringExecution` means that once bound, removing the matching label from the node will not cause the running Pod to be evicted.
-</details>
-
----
-
-### Question 5
-You have a 3-node cluster (`worker-01`, `worker-02`, `worker-03`) and deploy a `redis-cluster` Deployment with **`4` replicas** configured with the following `podAntiAffinity`:
 ```yaml
 affinity:
   podAntiAffinity:
@@ -113,156 +131,294 @@ affinity:
     - labelSelector:
         matchLabels:
           app: redis-cluster
-      topologyKey: "kubernetes.io/hostname"
+      topologyKey: kubernetes.io/hostname
 ```
-What will happen when this Deployment is applied?
 
-A. All 4 Pods will be `Running` (2 on `worker-01`, 1 on `worker-02`, 1 on `worker-03`).  
-B. 3 Pods will be `Running` (1 on each of the 3 worker nodes), and the **4th Pod will remain stuck in `Pending`** indefinitely because no 4th node with a distinct `kubernetes.io/hostname` exists.  
-C. The 4th Pod will run on the control-plane node regardless of its `NoSchedule` taint.  
-D. The Deployment will be rejected by `kube-apiserver`.
+**Which change runs all four replicas while guaranteeing no worker ever has more than one replica more than another?**
+
+- **A.** Keep the rule but change `topologyKey` to `topology.kubernetes.io/zone`, which is coarser and lets replicas share a node
+- **B.** Keep the rule and add a toleration for `node-role.kubernetes.io/control-plane` so the fourth replica uses that node
+- **C.** Replace the rule with `topologySpreadConstraints` on `kubernetes.io/hostname`, `maxSkew: 1`, `whenUnsatisfiable: DoNotSchedule`
+- **D.** Replace the rule with `preferredDuringSchedulingIgnoredDuringExecution` anti-affinity on `kubernetes.io/hostname`, weight 100
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: C**
 
-**Explanation:**  
-Because the anti-affinity rule uses `requiredDuringSchedulingIgnoredDuringExecution` (hard requirement) with `topologyKey: kubernetes.io/hostname`, no two Pods with `app: redis-cluster` can ever share the same node hostname. Once 3 Pods occupy the 3 worker nodes, the 4th replica cannot satisfy the hard anti-affinity constraint and remains `Pending`.
+#### Explanation
+Why is the fourth Pod stuck? Required anti-affinity on `kubernetes.io/hostname` allows at most one replica per node, and there are only three workers. A topology spread constraint instead bounds the **difference** between domains: with `maxSkew: 1` and `DoNotSchedule`, a 2/1/1 placement is allowed, but 3/1/0 is never produced — a hard guarantee of even spreading that still fits all four replicas.
+
+```yaml
+topologySpreadConstraints:
+- maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: DoNotSchedule
+  labelSelector:
+    matchLabels:
+      app: redis-cluster
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: All workers share one zone, so zone-level anti-affinity allows only **one** replica in the entire cluster.
+- **Why B is incorrect**: The control plane must not run workloads, so tolerating its taint violates the requirement.
+- **Why D is incorrect**: Preferred anti-affinity is only a scoring hint; all four replicas run, but nothing guarantees the even 2/1/1 distribution.
 </details>
 
 ---
 
-### Question 6
-How can a Pod be scheduled onto a worker node `worker-01` if the `kube-scheduler` static pod in `kube-system` has crashed or been deleted?
+### Question 5: A spread constraint that does nothing
 
-A. It is impossible to run new Pods while `kube-scheduler` is down.  
-B. Set `spec.nodeName: worker-01` directly in the Pod manifest, which bypasses `kube-scheduler` so `kubelet` on `worker-01` starts the Pod immediately.  
-C. Set `spec.nodeSelector: { "kubernetes.io/hostname": "worker-01" }`.  
-D. Set `spec.schedulerName: none`.
+Six nodes are labeled `topology.kubernetes.io/zone` (three in `zone-a`, three in `zone-b`). Deployment `web` has 6 replicas whose Pods are labeled `app: web`, and this constraint:
+
+```yaml
+topologySpreadConstraints:
+- maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+  whenUnsatisfiable: DoNotSchedule
+  labelSelector:
+    matchLabels:
+      app: web-frontend
+```
+
+All six replicas ended up on `zone-a` nodes, and the scheduler reported no constraint violations.
+
+**Which change makes the constraint actually spread the replicas across zones?**
+
+- **A.** Change `whenUnsatisfiable` to `ScheduleAnyway`, so the scheduler starts scoring zones instead of only filtering them
+- **B.** Change the constraint's `labelSelector` to `app: web`, because skew is computed only over Pods the selector matches
+- **C.** Set `maxSkew: 0`, so that even a single additional replica in one zone is treated as a violation of the constraint
+- **D.** Change `topologyKey` to `kubernetes.io/hostname`, because zone labels are only honored when a cloud provider is set
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: B**
 
-**Explanation:**  
-`nodeSelector` and `nodeAffinity` still require `kube-scheduler` to evaluate the rules and write `spec.nodeName`. However, setting `spec.nodeName: worker-01` directly in the Pod spec bypasses `kube-scheduler` entirely—the `kubelet` on `worker-01` sees `spec.nodeName == worker-01` in `kube-apiserver` and starts the containers immediately.
+#### Explanation
+What does the scheduler count when it computes skew? Only existing Pods that match the constraint's `labelSelector`. No Pod is labeled `app: web-frontend`, so every zone always counts 0 matching Pods, the skew is always 0, and the constraint never restricts placement. Matching the Pods' real labels (or adding `matchLabelKeys: ["pod-template-hash"]` alongside the correct selector) makes the 3/3 split enforceable.
+
+#### Distractor Analysis
+- **Why A is incorrect**: It weakens the constraint into a soft preference while still counting zero matching Pods, so nothing changes.
+- **Why C is incorrect**: `maxSkew` must be greater than zero; the API server rejects the update.
+- **Why D is incorrect**: Topology keys are ordinary node labels and need no cloud provider; per-node spreading would not deliver zone spreading either.
 </details>
 
 ---
 
-### Question 7
-You want to write a `toleration` in a Pod spec that matches **any** taint on a node that has `key: "special-hardware"` and `effect: "NoSchedule"`, **regardless of the taint's `value`**. Which toleration configuration is valid?
+### Question 6: Placing a Pod while the scheduler is down
 
-A. `key: "special-hardware"`, `operator: "Equal"`, `value: "*"`, `effect: "NoSchedule"`  
-B. `key: "special-hardware"`, `operator: "Exists"`, `effect: "NoSchedule"` (with `value` omitted)  
-C. `key: "special-hardware"`, `operator: "In"`, `effect: "NoSchedule"`  
-D. `key: "*"`, `operator: "Equal"`, `effect: "NoSchedule"`
+On a single-control-plane cluster, kube-scheduler is crash-looping because of a broken manifest. Before fixing it, you must urgently start a diagnostic Pod on `worker-01`.
+
+**Which Pod spec gets the Pod running on `worker-01` while the scheduler is unavailable?**
+
+- **A.** Add `nodeSelector: {kubernetes.io/hostname: worker-01}` so that the Pod can only match that one node
+- **B.** Add required node affinity on `kubernetes.io/hostname` with the value `worker-01` to the spec
+- **C.** Add `priorityClassName: system-node-critical`, so the kubelet admits it without any scheduling
+- **D.** Set `spec.nodeName: worker-01`, binding the Pod to the node when it is created by the API server
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: D**
 
-**Explanation:**  
-Toleration operators are only `Equal` (default) or `Exists`. When using `operator: "Exists"`, you **must omit** the `value` field, and it matches any taint with the specified `key` and `effect` (or if `key` and `effect` are also omitted with `operator: "Exists"`, it tolerates every taint in the cluster!).
+#### Explanation
+Who normally sets `spec.nodeName`? The scheduler — that *is* the binding. If you set it yourself at creation, the Pod is already bound: the scheduler never sees it, and the kubelet on `worker-01` notices a Pod assigned to it and starts the containers (after its own admission checks, such as resource fit).
+
+```bash
+kubectl run diag --image=busybox:stable --restart=Never --overrides='{"spec":{"nodeName":"worker-01"}}' -- sleep 3600
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: A `nodeSelector` is a scheduling constraint; without a running scheduler the Pod stays `Pending` with no `nodeName`.
+- **Why B is incorrect**: Node affinity is likewise evaluated only by the scheduler, so the Pod remains unbound.
+- **Why C is incorrect**: Priority affects queue order and preemption inside the scheduler; it does not bind Pods to nodes.
 </details>
 
 ---
 
-### Question 8
-What is the command to **remove** the taint `dedicated=experimental:NoSchedule` from node `worker-02`?
+### Question 7: Tolerating every value of one taint key
 
-A. `kubectl untaint nodes worker-02 dedicated=experimental:NoSchedule`  
-B. `kubectl taint nodes worker-02 dedicated=experimental:NoSchedule-`  
-C. `kubectl taint nodes worker-02 dedicated=false`  
-D. `kubectl label nodes worker-02 dedicated-`
+FPGA nodes carry taints such as `special-hardware=fpga-v1:NoSchedule` and `special-hardware=fpga-v2:NoSchedule`, and new values will be added later. Deployment `fpga-runner` must tolerate **any** value of `special-hardware` with effect `NoSchedule`, and nothing else.
+
+**Which toleration meets the requirement?**
+
+- **A.** `{key: special-hardware, operator: Equal, value: "*", effect: NoSchedule}`
+- **B.** `{key: "", operator: Exists, effect: NoSchedule}` on the runner's Pod template
+- **C.** `{key: special-hardware, operator: Exists, effect: NoSchedule}`
+- **D.** `{key: special-hardware, operator: In, values: [fpga-v1, fpga-v2]}`
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: C**
 
-**Explanation:**  
-Just like `kubectl label`, removing a taint with `kubectl taint` uses a trailing minus sign (`-`) at the end of the taint specification:
-`kubectl taint nodes worker-02 dedicated=experimental:NoSchedule-` (or `kubectl taint nodes worker-02 dedicated-` to remove all taints with key `dedicated`).
+#### Explanation
+How do tolerations match values? There are only two operators: `Equal` (key, value, and effect must match) and `Exists` (key and effect must match; `value` must be omitted). `Exists` with the key and effect matches every current and future value of `special-hardware` with `NoSchedule` — and no other taint.
+
+#### Distractor Analysis
+- **Why A is incorrect**: `Equal` compares the value literally; `"*"` is not a wildcard, so it only matches a taint whose value is the string `*`.
+- **Why B is incorrect**: An empty key with `Exists` tolerates **every** `NoSchedule` taint on every node, far more than required.
+- **Why D is incorrect**: `In` is not a valid toleration operator, so the API server rejects the Pod; a fixed list would also miss future values.
 </details>
 
 ---
 
-### Question 9
-A cluster has a `Deployment` named `etcd-gateway` with `3` replicas (`3/3 Ready`) and a `PodDisruptionBudget` (`PDB`) configured with `minAvailable: 3`. What happens when an administrator runs `kubectl drain worker-01 --ignore-daemonsets`, where one of the `etcd-gateway` Pods is currently running?
+### Question 8: A drain blocked by a disruption budget
 
-A. `kubectl drain` ignores the PDB and immediately evicts the Pod.  
-B. `kubectl drain` blocks and repeatedly logs `error when evicting pods/"etcd-gateway-..." - Cannot evict pod as it would violate the pod's disruption budget` because terminating 1 of the 3 running Pods would drop available Pods to 2 (violating `minAvailable: 3`).  
-C. The PDB automatically scales the Deployment up to 4 replicas first.  
-D. The node is Rebooted instead.
+Deployment `etcd-gateway` has 3 replicas (`3/3 Ready`) and a PodDisruptionBudget with `minAvailable: 3`. `kubectl drain worker-01 --ignore-daemonsets` keeps retrying with `Cannot evict pod as it would violate the pod's disruption budget`. The maintenance must complete with the drain still going through the Eviction API (no bypass), and at least two replicas must stay available throughout.
 
-<details>
-<summary><strong>View Answer & Explanation</strong></summary>
+**Which action allows the drain to complete under these rules?**
 
-**Correct Answer: B**
-
-**Explanation:**  
-If a Deployment has `replicas: 3` and its `PodDisruptionBudget` requires `minAvailable: 3` (or `maxUnavailable: 0`), then `ALLOWED DISRUPTIONS` is `0`! Because a Deployment replica replacement is only created *after* or during eviction, evicting 1 Pod drops ready Pods to 2, so the Eviction API rejects `kubectl drain`. Either lower `minAvailable: 2` on the PDB or scale the Deployment to `4` replicas before draining.
-</details>
-
----
-
-### Question 10
-You create a `PriorityClass` named `high-priority-non-preempting` with `value: 500000` and `preemptionPolicy: Never`. How does `kube-scheduler` treat a `Pending` Pod that uses this `PriorityClass` when cluster nodes are full?
-
-A. The Pod is placed at the **front of the scheduling queue** ahead of lower-priority `Pending` Pods, but `kube-scheduler` will **not** evict (preempt) any currently running lower-priority Pods to make room for it.  
-B. The Pod immediately evicts `BestEffort` Pods.  
-C. The `PriorityClass` value is ignored completely.  
-D. The Pod bypasses `ResourceQuota`.
+- **A.** Lower the PDB to `minAvailable: 2` (or scale `etcd-gateway` to 4 replicas first), then re-run the drain
+- **B.** Re-run the drain with `--force`, which tells the Eviction API to override PodDisruptionBudgets
+- **C.** Re-run the drain with `--disable-eviction`, which deletes the Pods directly instead of evicting them
+- **D.** Cordon `worker-01` and wait; the Deployment then moves the Pod to another node on its own schedule
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: A**
 
-**Explanation:**  
-Setting `preemptionPolicy: Never` on a `PriorityClass` gives the Pod priority ordering in the scheduling queue (so it gets the next available resources before lower-priority `Pending` Pods) without disrupting/evicting already-running workloads.
+#### Explanation
+What is the budget actually allowing? With 3 healthy replicas and `minAvailable: 3`, `ALLOWED DISRUPTIONS` is 0, so every eviction is refused. Lowering the budget to 2 (or adding a fourth replica so that 4 − 3 = 1 disruption is allowed) lets the Eviction API evict one Pod, while the budget itself guarantees two stay available.
+
+```bash
+kubectl get pdb etcd-gateway   # ALLOWED DISRUPTIONS 1 after the change
+```
+
+#### Distractor Analysis
+- **Why B is incorrect**: `--force` only allows deleting Pods that have no controller; it does not override PodDisruptionBudgets.
+- **Why C is incorrect**: It bypasses the Eviction API and the budget entirely, which the requirement forbids.
+- **Why D is incorrect**: Cordoning only stops new scheduling; running Pods are never moved, so the node is never emptied.
 </details>
 
 ---
 
-### Question 11
-Which built-in `PriorityClass` has the highest priority (`value: 2000001000`) and is used by Kubernetes to ensure that critical node-level pods like `kube-apiserver`, `etcd`, and `calico-node` are never preempted?
+### Question 9: High priority without preemption
 
-A. `system-cluster-critical`  
-B. `system-node-critical`  
-C. `default-global`  
-D. `kube-system-high`
+The cluster is full. Nightly batch Pods should be scheduled ahead of every other `Pending` Pod as soon as capacity frees up, but they must **never** evict Pods that are already running.
+
+**Which PriorityClass meets the requirement?**
+
+- **A.** `value: 1000000` with `preemptionPolicy: PreemptLowerPriority`, referenced by the batch Pods
+- **B.** `value: 1000000` with `globalDefault: true`, so that every Pod in the cluster receives it
+- **C.** `value: 1000000` with `preemptionPolicy: Never`, referenced by the batch Pods' templates
+- **D.** No class; set `spec.priority: 1000000` directly in the batch Pods' templates instead
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: C**
 
-**Explanation:**  
-Kubernetes includes two built-in system `PriorityClasses`:
-- `system-node-critical` (`value: 2000001000` — highest possible priority, used for static control-plane pods and CNI/kube-proxy).
-- `system-cluster-critical` (`value: 2000000000` — used for cluster add-ons like `CoreDNS` and `metrics-server`).
+#### Explanation
+Which two behaviors does priority control? **Queue order** (higher priority Pods are tried first) and **preemption** (evicting lower-priority Pods to make room). `preemptionPolicy: Never` keeps the first and disables the second: the batch Pods jump the queue but wait for capacity instead of evicting anything.
+
+#### Distractor Analysis
+- **Why A is incorrect**: `PreemptLowerPriority` (the default) lets the scheduler evict lower-priority running Pods to place the batch Pods.
+- **Why B is incorrect**: `globalDefault` applies the value to every Pod without a class, so nothing is prioritized relative to anything else, and preemption stays enabled.
+- **Why D is incorrect**: The Priority admission plugin rejects Pods that set `spec.priority` directly; the value must come from a PriorityClass.
 </details>
 
 ---
 
-### Question 12
-Why are regular workload Pods not scheduled onto the Control Plane node in a default `kubeadm` cluster, and how could you allow Pods to schedule onto a single-node `kubeadm` cluster?
+### Question 10: Choosing a built-in priority class
 
-A. Control plane nodes have `cordon` enabled by default; run `kubectl uncordon`.  
-B. Control plane nodes have the taint `node-role.kubernetes.io/control-plane:NoSchedule`; remove it with `kubectl taint nodes <cp-node> node-role.kubernetes.io/control-plane:NoSchedule-`.  
-C. Control plane nodes do not run `kubelet` or `containerd`.  
-D. Control plane nodes have `maxPods: 4` in `/var/lib/kubelet/config.yaml`.
+A CSI node plugin DaemonSet was preempted during a capacity crunch, breaking volume mounts on several nodes. You want it to use the highest **built-in** PriorityClass, the one intended for components that must run on every node.
+
+**Which class should the DaemonSet's Pod template reference?**
+
+- **A.** `system-cluster-critical` (value 2000000000), reserved for components that must run on every node
+- **B.** `system-node-critical` (value 2000001000), the class kube-proxy and the control plane Pods use
+- **C.** A new class with `value: 2000002000`, created so that it outranks both of the built-in classes
+- **D.** A new class with `value: 1000000000` and `globalDefault: true`, so all Pods share top priority
 
 <details>
-<summary><strong>View Answer & Explanation</strong></summary>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: B**
 
-**Explanation:**  
-`kubeadm init` automatically applies the taint `node-role.kubernetes.io/control-plane:NoSchedule` to the control plane node. Removing that taint (or adding a matching toleration to a Pod) allows standard workloads to schedule onto the control plane node.
+#### Explanation
+Which built-in class sits at the top? `system-node-critical` (2000001000) is the highest and is meant for node-level components — kubeadm's static control plane Pods and kube-proxy use it. `system-cluster-critical` (2000000000) is for cluster-wide add-ons that may run anywhere, such as CoreDNS.
+
+```bash
+kubectl get priorityclass
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: It swaps the meanings — `system-cluster-critical` is for cluster add-ons such as CoreDNS and ranks below `system-node-critical`.
+- **Why C is incorrect**: User-defined PriorityClasses are capped at 1000000000; values above that are reserved for the built-in classes, so creation fails.
+- **Why D is incorrect**: `globalDefault` raises every Pod without a class, so the plugin gains nothing relative to them.
 </details>
+
+---
+
+### Question 11: Using a single-node kubeadm cluster for workloads
+
+On a single-node kubeadm lab cluster, every application Pod is `Pending` with:
+
+```text
+0/1 nodes are available: 1 node(s) had untolerated taint {node-role.kubernetes.io/control-plane: }. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.
+```
+
+You want all workloads to schedule on `cp-01` without editing any Pod spec.
+
+**Which command achieves this?**
+
+- **A.** `kubectl uncordon cp-01`, which clears the scheduling block kubeadm sets on control plane nodes
+- **B.** `kubectl label node cp-01 node-role.kubernetes.io/control-plane-`, which drops the role
+- **C.** `kubectl taint nodes cp-01 node-role.kubernetes.io/control-plane:NoExecute-` on the node
+- **D.** `kubectl taint nodes cp-01 node-role.kubernetes.io/control-plane:NoSchedule-` on the node
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+What exactly blocks the Pods? The event names a **taint** — kubeadm applies `node-role.kubernetes.io/control-plane:NoSchedule` to control plane nodes. Removing a taint requires the exact key and effect with a trailing `-`:
+
+```bash
+kubectl taint nodes cp-01 node-role.kubernetes.io/control-plane:NoSchedule-
+kubectl describe node cp-01 | grep Taints   # Taints: <none>
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: The node is not cordoned (`spec.unschedulable` is false); uncordon does not touch taints.
+- **Why B is incorrect**: That removes the role **label**, which only affects display and selectors; the taint stays.
+- **Why C is incorrect**: No taint with effect `NoExecute` exists on the node, so kubectl reports that the taint was not found.
+</details>
+
+---
+
+### Question 12: Insufficient CPU on idle nodes
+
+Pod `report-builder` requests `cpu: "2"`. Each of the three workers has 4 CPUs, and `kubectl top nodes` shows them at about 20% CPU usage, yet the Pod stays `Pending` with `0/3 nodes are available: 3 Insufficient cpu`.
+
+**Which explanation is correct?**
+
+- **A.** The scheduler compares the request with each node's allocatable CPU minus the requests of Pods already there; live usage is not considered
+- **B.** The scheduler reads live usage from metrics-server, so the 20% figure is stale and the scheduler is working from newer, higher numbers
+- **C.** The scheduler sums the CPU limits of running Pods against node capacity, so heavily overcommitted limits block the new request
+- **D.** The kubelet refuses Pods whose CPU request is more than half of the node's capacity unless the `static` CPU manager policy is on
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+What does "Insufficient cpu" really measure? **Requests**, not usage: a node fits if `allocatable − Σ(requests of Pods on the node) ≥ the new Pod's request`. Idle Pods with large requests still reserve that capacity.
+
+```bash
+kubectl describe node worker-1 | grep -A6 "Allocated resources"   # e.g. cpu 3200m (82%)
+```
+Lower the request, right-size the other Pods' requests, or add capacity.
+
+#### Distractor Analysis
+- **Why B is incorrect**: The scheduler never consults metrics-server; usage data feeds `kubectl top` and autoscalers only.
+- **Why C is incorrect**: Limits are ignored for scheduling; only requests are summed.
+- **Why D is incorrect**: No such kubelet rule exists; the CPU manager policy only affects exclusive core assignment for Guaranteed Pods.
+</details>
+
+---

@@ -7,12 +7,12 @@
 ---
 
 ### Question 1 (Domain 1: Foundation Model Integration, Data Management, and Compliance)
-A semiconductor manufacturer maintains an enterprise troubleshooting knowledge base in Amazon S3 containing 120,000 equipment maintenance manuals. Field technicians query an Amazon Bedrock Knowledge Base backed by Amazon OpenSearch Serverless using mixtures of exact proprietary register hex addresses, spare-part SKU codes (for example, `REG-0x8F2A-litho` and `SKU-ASML-44910-B`), and conceptual symptom descriptions (*"wafer stage thermal drift during extreme ultraviolet exposure"*). Evaluation metrics reveal that while purely conceptual queries achieve 91% recall, queries containing exact hex registers or part SKUs achieve only 42% recall in the top 5 chunks returned to `anthropic.claude-3-5-sonnet-20241022-v2:0`. Furthermore, even when the relevant chunk appears at rank 18 out of 30 in the initial retrieval set, passing all 30 chunks to Claude 3.5 Sonnet increases input token costs by 5x and degrades reasoning accuracy due to "lost-in-the-middle" context dilution.
+A semiconductor manufacturer maintains an enterprise troubleshooting knowledge base in Amazon S3 containing 120,000 equipment maintenance manuals. Field technicians query an Amazon Bedrock Knowledge Base backed by Amazon OpenSearch Serverless using mixtures of exact proprietary register hex addresses, spare-part SKU codes (for example, `REG-0x8F2A-litho` and `SKU-ASML-44910-B`), and conceptual symptom descriptions (*"wafer stage thermal drift during extreme ultraviolet exposure"*). Evaluation metrics reveal that while purely conceptual queries achieve 91% recall, queries containing exact hex registers or part SKUs achieve only 42% recall in the top 5 chunks returned to `anthropic.claude-sonnet-4-6`. Furthermore, even when the relevant chunk appears at rank 18 out of 30 in the initial retrieval set, passing all 30 chunks to Claude Sonnet 4.6 increases input token costs by 5x and degrades reasoning accuracy due to "lost-in-the-middle" context dilution.
 
 **Which architectural modification to the retrieval pipeline will maximize accuracy for both exact SKU/hex lookups and conceptual descriptions while minimizing generator input token consumption?**
 - A. Replace Amazon OpenSearch Serverless with an Amazon S3 Select query that scans raw PDF binaries for exact string matches before calling the Bedrock `Converse` API.
 - B. Keep `overrideSearchType="SEMANTIC"` with `numberOfResults=5`, and fine-tune Amazon Titan Text Embeddings V2 on the list of SKU codes using Continued Pre-Training.
-- C. Configure the `Retrieve` API call to use `overrideSearchType="HYBRID"` with `numberOfResults=30` so OpenSearch Serverless combines BM25 lexical matching with k-NN dense vector similarity via Reciprocal Rank Fusion (RRF), and enable `rerankingConfiguration` using `cohere.rerank-v3-5:0` to score and pass only the top `numberOfRerankedResults=5` chunks to Claude 3.5 Sonnet.
+- C. Configure the `Retrieve` API call to use `overrideSearchType="HYBRID"` with `numberOfResults=30` so OpenSearch Serverless combines BM25 lexical matching with k-NN dense vector similarity via Reciprocal Rank Fusion (RRF), and enable `rerankingConfiguration` using `cohere.rerank-v3-5:0` to score and pass only the top `numberOfRerankedResults=5` chunks to Claude Sonnet 4.6.
 - D. Increase `numberOfResults` to `100` with `overrideSearchType="SEMANTIC"` and increase the generator model's `temperature` to `0.85` so it can infer missing SKU mappings.
 
 **Answer:** C  
@@ -49,13 +49,13 @@ An investment bank ingests 25,000 quarterly earnings releases and equity researc
 - A. Compress the PDF files into `.tar.gz` archives in Amazon S3 prior to running `StartIngestionJob`.
 - B. Configure the Knowledge Base data source parsing strategy to use **Amazon Bedrock Data Automation (BDA)** (`BEDROCK_DATA_AUTOMATION`) to extract structured layout hierarchies, complex tables, and visual figure summaries.
 - C. Switch the vector embedding model from `amazon.titan-embed-text-v2:0` to `cohere.embed-english-v3` while retaining the default text parser.
-- D. Configure the Knowledge Base data source parsing strategy to use a **Foundation Model as Parser** (`BEDROCK_FOUNDATION_MODEL`) pointing to a multimodal vision model (such as `anthropic.claude-3-5-sonnet-20241022-v2:0` or `amazon.nova-pro-v1:0`) with custom parsing instructions for financial tables and charts.
+- D. Configure the Knowledge Base data source parsing strategy to use a **Foundation Model as Parser** (`BEDROCK_FOUNDATION_MODEL`) pointing to a multimodal vision model (such as `anthropic.claude-sonnet-4-6` or `amazon.nova-pro-v1:0`) with custom parsing instructions for financial tables and charts.
 - E. Enable S3 Transfer Acceleration on the Knowledge Base source bucket.
 
 **Answer:** B, D  
 **Explanation:** Amazon Bedrock Knowledge Bases provide two advanced managed multimodal parsing strategies beyond the default text parser for complex documents containing tables, charts, and images:
 1. **Amazon Bedrock Data Automation (`BEDROCK_DATA_AUTOMATION`)**: Automatically parses complex document layouts, multi-column financial tables, figures, and embedded images into clean structured Markdown for downstream chunking.
-2. **Foundation Model as Parser (`BEDROCK_FOUNDATION_MODEL`)**: Uses a multimodal FM (such as Claude 3.5 Sonnet or Amazon Nova Pro) to visually inspect each PDF page and transcribe charts, diagrams, and nested tables into rich textual/table representations based on customizable parsing prompts.  
+2. **Foundation Model as Parser (`BEDROCK_FOUNDATION_MODEL`)**: Uses a multimodal FM (such as Claude Sonnet 4.6 or Amazon Nova Pro) to visually inspect each PDF page and transcribe charts, diagrams, and nested tables into rich textual/table representations based on customizable parsing prompts.  
 **Distractor Analysis:**
 - *C is incorrect:* Changing the text embedding model does not fix upstream text extraction failures caused by the default parser ignoring images and scrambling multi-column PDF layouts.
 - *A is incorrect:* Bedrock Knowledge Bases do not ingest compressed `.tar.gz` archives as document sources.
@@ -82,13 +82,13 @@ A global logistics enterprise wants to build a supply-chain risk analysis assist
 ---
 
 ### Question 5 (Domain 1: Foundation Model Integration, Data Management, and Compliance)
-An e-commerce marketplace processes 40 million customer support ticket classifications per day. For the past 6 months, the team has used `anthropic.claude-3-5-sonnet-20241022-v2:0` on Amazon Bedrock with Amazon Bedrock Model Invocation Logging enabled, storing all prompt inputs and high-accuracy JSON classification completions in an encrypted Amazon S3 bucket. While accuracy is 98.4%, the P95 latency is 1,900 ms and the monthly token bill exceeds \$140,000. When the team tested `anthropic.claude-3-5-haiku-20241022-v1:0` (or `amazon.nova-micro-v1:0`) out-of-the-box, latency dropped to 280 ms and cost dropped by 78%, but accuracy on complex multi-intent tickets fell to 84%. The team wants the smaller model to match the teacher model's 98% accuracy on this specific classification task without manually labeling 50,000 new training records by hand.
+An e-commerce marketplace processes 40 million customer support ticket classifications per day. For the past 6 months, the team has used `anthropic.claude-sonnet-4-6` on Amazon Bedrock with Amazon Bedrock Model Invocation Logging enabled, storing all prompt inputs and high-accuracy JSON classification completions in an encrypted Amazon S3 bucket. While accuracy is 98.4%, the P95 latency is 1,900 ms and the monthly token bill exceeds \$140,000. When the team tested `anthropic.claude-haiku-4-5-20251001-v1:0` (or `amazon.nova-micro-v1:0`) out-of-the-box, latency dropped to 280 ms and cost dropped by 78%, but accuracy on complex multi-intent tickets fell to 84%. The team wants the smaller model to match the teacher model's 98% accuracy on this specific classification task without manually labeling 50,000 new training records by hand.
 
 **Which Amazon Bedrock capability achieves this objective with the LEAST manual data engineering effort?**
-- A. Run an **Amazon Bedrock Model Distillation** job (`customizationType="DISTILLATION"`), configuring `claude-3-5-sonnet` as the Teacher model, the smaller model (`claude-3-5-haiku` or `nova-micro`) as the Student model, and pointing the training data configuration directly to the historical Bedrock Model Invocation Logs in Amazon S3 (with an optional accuracy filter). Deploy the distilled student model on Provisioned Throughput.
-- B. Run an unsupervised Continued Pre-Training (CPT) job on `claude-3-5-sonnet` using Wikipedia articles and deploy it on On-Demand inference.
+- A. Run an **Amazon Bedrock Model Distillation** job (`customizationType="DISTILLATION"`), configuring `amazon.nova-pro-v1:0` as the Teacher model and a smaller model from the same family (`amazon.nova-lite-v1:0` or `amazon.nova-micro-v1:0`) as the Student model, and pointing the training data configuration directly to the historical Bedrock Model Invocation Logs in Amazon S3 (with an optional accuracy filter). Deploy the distilled student model on Provisioned Throughput.
+- B. Run an unsupervised Continued Pre-Training (CPT) job on `claude-sonnet-4-6` using Wikipedia articles and deploy it on On-Demand inference.
 - C. Export the S3 invocation logs to Amazon QuickSight and use QuickSight Q to classify real-time customer support API requests.
-- D. Increase the `maxTokens` parameter on `claude-3-5-sonnet` from `512` to `8192` to reduce latency.
+- D. Increase the `maxTokens` parameter on `claude-sonnet-4-6` from `512` to `8192` to reduce latency.
 
 **Answer:** A  
 **Explanation:** **Amazon Bedrock Model Distillation** automates knowledge transfer from a large, highly capable **Teacher FM** to a smaller, faster, and more cost-effective **Student FM** within the same model family. Bedrock Model Distillation can read historical **Bedrock Model Invocation Logs** directly from Amazon S3 (or generate synthetic teacher responses from a prompt-only dataset), apply automated data synthesis and quality filtering, fine-tune the student weights, and produce a custom distilled model deployed via **Provisioned Throughput** that approaches teacher-level accuracy at a fraction of the latency and cost.  
@@ -195,7 +195,7 @@ A wealth management firm is building an Amazon Bedrock Agent that can draft and 
 ---
 
 ### Question 11 (Domain 2: Implementation and Integration)
-An enterprise DevOps platform team has built five internal **Model Context Protocol (MCP)** servers (exposing Git repository search, Jira ticket creation, PagerDuty on-call lookup, Prometheus metric queries, and Terraform state inspection) deployed as containerized microservices on Amazon ECS Fargate inside a private VPC. Now, the team is building an incident-response agent in Python that uses the Amazon Bedrock `ConverseStream` API with `anthropic.claude-3-7-sonnet-20250219-v1:0` (or `claude-3-5-sonnet`). During an incident, the model invokes two MCP tools in parallel within a single assistant turn (`stopReason == "tool_use"` containing two `toolUse` content blocks with `toolUseId: "tooluse_01"` and `toolUseId: "tooluse_02"`). When the developer executes both MCP tools and sends the results back to `ConverseStream` as two separate consecutive `role="user"` messages (one message for `tooluse_01`, followed immediately by a second `role="user"` message for `tooluse_02`), Bedrock rejects the call with a `ValidationException`.
+An enterprise DevOps platform team has built five internal **Model Context Protocol (MCP)** servers (exposing Git repository search, Jira ticket creation, PagerDuty on-call lookup, Prometheus metric queries, and Terraform state inspection) deployed as containerized microservices on Amazon ECS Fargate inside a private VPC. Now, the team is building an incident-response agent in Python that uses the Amazon Bedrock `ConverseStream` API with `anthropic.claude-sonnet-4-6` (or `claude-sonnet-4-6`). During an incident, the model invokes two MCP tools in parallel within a single assistant turn (`stopReason == "tool_use"` containing two `toolUse` content blocks with `toolUseId: "tooluse_01"` and `toolUseId: "tooluse_02"`). When the developer executes both MCP tools and sends the results back to `ConverseStream` as two separate consecutive `role="user"` messages (one message for `tooluse_01`, followed immediately by a second `role="user"` message for `tooluse_02`), Bedrock rejects the call with a `ValidationException`.
 
 **What is the cause of the `ValidationException`, and how must the MCP tool results be structured in the `ConverseStream` `messages` array?**
 - A. The `ConverseStream` API does not support tool use; the developer must switch to the synchronous `InvokeModel` API.
@@ -231,7 +231,7 @@ A B2B legal-tech SaaS vendor has fine-tuned 65 tenant-specific **Low-Rank Adapta
 ---
 
 ### Question 13 (Domain 2: Implementation and Integration)
-A patent research firm is launching an interactive web application where patent attorneys upload a 40-page invention disclosure and ask `anthropic.claude-3-7-sonnet-20250219-v1:0` (with Extended Thinking enabled) to draft a comprehensive 6,000-token patent claim specification. Total generation time averages **65 to 90 seconds**, though the first thinking/response tokens are emitted within 2 seconds. In the initial prototype—which used a React SPA calling a standard synchronous **Amazon API Gateway HTTP/REST proxy integration** backed by an AWS Lambda function—every single request failed at exactly **29–30 seconds** with an HTTP `504 Gateway Timeout` error.
+A patent research firm is launching an interactive web application where patent attorneys upload a 40-page invention disclosure and ask `anthropic.claude-sonnet-4-6` (with Extended Thinking enabled) to draft a comprehensive 6,000-token patent claim specification. Total generation time averages **65 to 90 seconds**, though the first thinking/response tokens are emitted within 2 seconds. In the initial prototype—which used a React SPA calling a standard synchronous **Amazon API Gateway HTTP/REST proxy integration** backed by an AWS Lambda function—every single request failed at exactly **29–30 seconds** with an HTTP `504 Gateway Timeout` error.
 
 **Which TWO architectural patterns will eliminate the 29-second timeout and stream tokens incrementally to the browser in real time? (Choose TWO.)**
 - A. Keep the synchronous API Gateway proxy integration, but increase the Lambda function memory from `512 MB` to `10,240 MB` so Claude generates 6,000 tokens in under 3 seconds.
@@ -313,7 +313,7 @@ A defense contractor runs a hybrid AI architecture: general summarization worklo
 **How should the security architect implement this unified guardrail enforcement?**
 - A. Export the Bedrock Guardrail configuration as a `.csv` file and upload it into an AWS Network Firewall Suricata rule group.
 - B. Attach the Guardrail natively via `guardrailConfig` on the Bedrock workloads, and configure the SageMaker and EKS application wrappers to call the standalone Amazon Bedrock **`ApplyGuardrail`** API (`source="INPUT"` before inference and `source="OUTPUT"` after inference) using the same `guardrailIdentifier` and `guardrailVersion`.
-- C. Invoke `anthropic.claude-3-5-sonnet-20241022-v2:0` on Bedrock before and after every SageMaker and EKS call just to trigger the Guardrail.
+- C. Invoke `anthropic.claude-sonnet-4-6` on Bedrock before and after every SageMaker and EKS call just to trigger the Guardrail.
 - D. Enable Amazon GuardDuty S3 Protection on the EKS node group AMI.
 
 **Answer:** B  
@@ -364,7 +364,7 @@ A regulated brokerage firm must retain an immutable, tamper-proof 7-year audit l
 ---
 
 ### Question 20 (Domain 4: Operational Efficiency and Optimization for GenAI Applications)
-An enterprise coding assistant invokes `us.anthropic.claude-3-5-sonnet-20241022-v2:0` via the Bedrock `Converse` API 50,000 times per hour. Each request includes a static 12,000-token enterprise coding standard guide, 15 static tool definitions (`4,000` tokens), and the developer's dynamic 200-token code snippet. To reduce input token costs and Time to First Token (TTFT), a developer added `{"cachePoint": {"type": "default"}}` at the end of the `system` prompt array. However, when inspecting CloudWatch metrics (`AWS/Bedrock`), the team observes that `CacheWriteInputTokenCount` spikes on **every single invocation** while `CacheReadInputTokenCount` remains at `0` (a 0% cache hit rate!). Upon inspecting the code, the architect sees the following `system` prompt construction:
+An enterprise coding assistant invokes `us.anthropic.claude-sonnet-4-6` via the Bedrock `Converse` API 50,000 times per hour. Each request includes a static 12,000-token enterprise coding standard guide, 15 static tool definitions (`4,000` tokens), and the developer's dynamic 200-token code snippet. To reduce input token costs and Time to First Token (TTFT), a developer added `{"cachePoint": {"type": "default"}}` at the end of the `system` prompt array. However, when inspecting CloudWatch metrics (`AWS/Bedrock`), the team observes that `CacheWriteInputTokenCount` spikes on **every single invocation** while `CacheReadInputTokenCount` remains at `0` (a 0% cache hit rate!). Upon inspecting the code, the architect sees the following `system` prompt construction:
 
 ```python
 system_prompt = [
@@ -395,7 +395,7 @@ system_prompt = [
 A consumer telecommunications company operates a customer support chatbot that handles 2 million inquiries per day. Telemetry analysis reveals that 45% of all incoming customer questions are semantically identical variations of the top 300 billing and outage questions (for example: *"Why did my bill go up by \$10 this month?"*, *"My monthly invoice is \$10 higher than usual, why?"*, *"Explain the extra \$10 charge on my statement"*). Even with Bedrock Prompt Caching enabled on the system prompt, the chatbot still invokes the foundation model 900,000 times per day to generate the exact same output answers for these recurring questions, incurring significant output token costs and an average response latency of 1,400 ms.
 
 **Which architecture eliminates both input AND output token charges for these recurring questions while reducing response latency to under 20 milliseconds?**
-- A. Purchase 10 Model Units of Provisioned Throughput on `anthropic.claude-3-opus`.
+- A. Purchase 10 Model Units of Provisioned Throughput on `anthropic.claude-opus-4-6-v1`.
 - B. Implement a **Semantic Cache** layer in front of Amazon Bedrock: generate a vector embedding of each incoming user question using `amazon.titan-embed-text-v2:0`, perform a k-NN vector similarity lookup against an **Amazon MemoryDB for Redis** (or ElastiCache for Valkey) vector index with a strict cosine similarity threshold (e.g., $\ge 0.95$) and TTL, and return the cached completion immediately on a hit.
 - C. Add 500 `cachePoint` blocks inside the user prompt.
 - D. Switch from `Converse` to `CreateModelInvocationJob` (Batch Inference) so customers wait 6 hours for a chatbot reply.
@@ -403,19 +403,19 @@ A consumer telecommunications company operates a customer support chatbot that h
 **Answer:** B  
 **Explanation:** While Bedrock Prompt Caching (`cachePoint`) requires an exact prefix match and still invokes the FM to generate output tokens, an external **Semantic Cache** backed by **Amazon MemoryDB for Redis** (or ElastiCache Valkey vector search) embeds the incoming user query and performs a sub-5ms in-memory HNSW vector similarity search against previously answered questions. When cosine similarity exceeds a high threshold (such as `0.95`), the application returns the cached response directly in **< 20 ms**, bypassing the generator FM completely and saving **100% of both input and output FM tokens**.  
 **Distractor Analysis:**
-- *A is incorrect:* Provisioned Throughput on Claude 3 Opus dramatically increases fixed hourly costs and still executes full model inference on every duplicate question.
+- *A is incorrect:* Provisioned Throughput on Claude Opus 4.6 dramatically increases fixed hourly costs and still executes full model inference on every duplicate question.
 - *C is incorrect:* Bedrock limits a request to at most 4 `cachePoint` blocks, and `cachePoint` requires exact token matches, so differently worded customer questions (`"Why did my bill go up?"` vs `"Explain the extra charge"`) will never match.
 - *D is incorrect:* Batch Inference is an asynchronous offline service unsuitable for interactive real-time chat.
 
 ---
 
 ### Question 22 (Domain 4: Operational Efficiency and Optimization for GenAI Applications)
-A centralized Enterprise AI Platform team provides shared Amazon Bedrock access in a single production AWS account to 18 autonomous business units (`Retail`, `CommercialBanking`, `Wealth`, `Insurance`, etc.). All 18 business units invoke `us.anthropic.claude-3-5-sonnet-20241022-v2:0`. At the end of the month, the CFO receives a single consolidated Amazon Bedrock bill in AWS Cost Explorer and demands an automated, native AWS billing mechanism to attribute exact Bedrock token costs to each of the 18 business units (`CostCenter` tag) and enforce AWS Budgets alerts per business unit—without provisioning 18 separate AWS accounts.
+A centralized Enterprise AI Platform team provides shared Amazon Bedrock access in a single production AWS account to 18 autonomous business units (`Retail`, `CommercialBanking`, `Wealth`, `Insurance`, etc.). All 18 business units invoke `us.anthropic.claude-sonnet-4-6`. At the end of the month, the CFO receives a single consolidated Amazon Bedrock bill in AWS Cost Explorer and demands an automated, native AWS billing mechanism to attribute exact Bedrock token costs to each of the 18 business units (`CostCenter` tag) and enforce AWS Budgets alerts per business unit—without provisioning 18 separate AWS accounts.
 
 **Which native Amazon Bedrock feature enables per-business-unit Cost Allocation Tagging in AWS Cost Explorer and AWS Budgets?**
 - A. Tag the `AWS::Bedrock::FoundationModel` base resource ARN directly using the AWS Resource Groups Tagging API.
 - B. Add tags to the `requestMetadata` parameter inside the `Converse` API call; AWS Cost Explorer automatically creates billing line items from `requestMetadata`.
-- C. Create 18 **Application Inference Profiles** (`CreateInferenceProfile`), copying the `us.anthropic.claude-3-5-sonnet-20241022-v2:0` system profile, attach unit-specific **AWS Cost Allocation Tags** (`Key=CostCenter, Value=<UnitName>`) to each Application Inference Profile, and scope each business unit's IAM policy to invoke only its assigned `inferenceProfileArn`.
+- C. Create 18 **Application Inference Profiles** (`CreateInferenceProfile`), copying the `us.anthropic.claude-sonnet-4-6` system profile, attach unit-specific **AWS Cost Allocation Tags** (`Key=CostCenter, Value=<UnitName>`) to each Application Inference Profile, and scope each business unit's IAM policy to invoke only its assigned `inferenceProfileArn`.
 - D. Enable AWS X-Ray active tracing on the VPC Internet Gateway.
 
 **Answer:** C  
@@ -428,7 +428,7 @@ A centralized Enterprise AI Platform team provides shared Amazon Bedrock access 
 ---
 
 ### Question 23 (Domain 5: Testing, Validation, and Troubleshooting)
-An AI engineering team is running an **Amazon Bedrock Knowledge Base Evaluation Job** (using `anthropic.claude-3-5-sonnet-20241022-v2:0` as the LLM-as-a-Judge evaluator) over a golden dataset of 500 enterprise QA pairs before promoting a new RAG pipeline to production. The evaluation report returns the following aggregated metrics:
+An AI engineering team is running an **Amazon Bedrock Knowledge Base Evaluation Job** (using `anthropic.claude-sonnet-4-6` as the LLM-as-a-Judge evaluator) over a golden dataset of 500 enterprise QA pairs before promoting a new RAG pipeline to production. The evaluation report returns the following aggregated metrics:
 * **Context Relevance:** `0.94` (94%)
 * **Context Coverage (Recall):** `0.92` (92%)
 * **Groundedness (Faithfulness):** `0.58` (58%)

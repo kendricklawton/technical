@@ -370,9 +370,9 @@ Which TWO practices are mandatory or strongly recommended by AWS when authoring 
 ### Question 13
 
 A developer is debugging a Bedrock Agent that takes an average of 14 seconds to respond to every user message. The developer inspects the `OrchestrationTrace`, `PreProcessingTrace`, and `PostProcessingTrace` events emitted when invoking the agent with `enableTrace=True`:
-- `PreProcessingTrace`: 3.2 seconds (Claude 3.5 Sonnet)
-- `OrchestrationTrace` (2 ReAct steps): 6.5 seconds (Claude 3.5 Sonnet)
-- `PostProcessingTrace`: 4.3 seconds (Claude 3.5 Sonnet)
+- `PreProcessingTrace`: 3.2 seconds (Claude Sonnet 4.6)
+- `OrchestrationTrace` (2 ReAct steps): 6.5 seconds (Claude Sonnet 4.6)
+- `PostProcessingTrace`: 4.3 seconds (Claude Sonnet 4.6)
 
 The application already applies an Amazon Bedrock Guardrail to filter prompt attacks and PII on both input and output, and the Orchestration prompt already outputs responses in the exact markdown format required by the frontend UI.
 
@@ -389,7 +389,7 @@ How can the developer cut end-to-end agent latency by roughly 50% without degrad
 **Correct Answer: B**
 
 #### Architectural Explanation
-In this scenario, `PreProcessingTrace` (3.2s) and `PostProcessingTrace` (4.3s) account for **7.5 seconds (53.5%)** of the total 14-second latency because both optional phases are enabled and invoking a large Foundation Model (Claude 3.5 Sonnet). Since Bedrock Guardrails already handle input/output safety and the Orchestration prompt already formats the output correctly, disabling **Pre-processing** and **Post-processing** immediately eliminates two redundant full LLM calls per turn. Enabling the **Routing Classifier** further optimizes single-step tool/KB queries.
+In this scenario, `PreProcessingTrace` (3.2s) and `PostProcessingTrace` (4.3s) account for **7.5 seconds (53.5%)** of the total 14-second latency because both optional phases are enabled and invoking a large Foundation Model (Claude Sonnet 4.6). Since Bedrock Guardrails already handle input/output safety and the Orchestration prompt already formats the output correctly, disabling **Pre-processing** and **Post-processing** immediately eliminates two redundant full LLM calls per turn. Enabling the **Routing Classifier** further optimizes single-step tool/KB queries.
 
 #### Distractor Analysis
 - **A is incorrect**: The **Orchestration** phase is the core ReAct engine of the agent and cannot be disabled if the agent needs to reason and invoke tools.

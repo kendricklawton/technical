@@ -130,12 +130,12 @@ An Auto Scaling Group processes asynchronous, compute-intensive rendering jobs f
 
 ---
 
-### Question 11: Sub-Second Multi-Region Failover with Route 53 ARC Routing Controls
+### Question 11: Sub-Second Multi-Region Failover with ARC Routing Controls
 
 A mission-critical financial clearinghouse operates an Active-Active deployment across `us-east-1` and `us-west-2`. During an acute AWS regional infrastructure impairment in `us-east-1`, the incident commander must manually shift 100% of global DNS traffic away from `us-east-1` within 5 seconds, even if the Route 53 control plane API in `us-east-1` is completely unavailable.
 
 **Which architecture satisfies this high-resilience traffic management requirement?**
-- A. Configure **Amazon Route 53 Application Recovery Controller (ARC) Routing Controls** hosted across the 5 regional data-plane cluster endpoints, associated with Route 53 DNS failover health checks.
+- A. Configure **Amazon Application Recovery Controller (ARC) Routing Controls** hosted across the 5 regional data-plane cluster endpoints, associated with Route 53 DNS failover health checks.
 - B. Configure Route 53 Weighted records with a 5-second TTL pointing to the regional ALBs, and update record weights via the Route 53 `ChangeResourceRecordSets` API during failover.
 - C. Configure AWS Global Accelerator with regional endpoint groups, and update the traffic dial for `us-east-1` from 100 to 0 via the AWS Management Console during the incident.
 - D. Deploy an Amazon CloudFront distribution fronting both regional ALBs and write a CloudFront Function that modifies origin request headers when an incident is declared.
@@ -154,13 +154,13 @@ An IoT telemetry platform ingests MQTT data over persistent TCP connections from
 
 ---
 
-### Question 13: Route 53 ARC Readiness Checks vs. Routing Controls
+### Question 13: ARC Readiness Checks vs. Routing Controls
 
 An enterprise SRE team is designing an automated disaster recovery readiness validation framework for a multi-region active-active microservice platform. The team needs continuous automated auditing to ensure that replica compute capacity, database read replica IOPS, and service quotas in the recovery region are sufficient to absorb 100% of production traffic *before* an emergency traffic shift is executed.
 
 **Which AWS service feature provides this continuous auditing capability?**
-- A. Route 53 ARC Readiness Checks: Continuously audits recovery region infrastructure against active region capacity, VPC configurations, and AWS service quotas, publishing a red/green readiness status.
-- B. Route 53 ARC Routing Controls: Executes data-plane traffic shifting across regional clusters using simple on/off switches that interact with DNS failover health checks.
+- A. ARC Readiness Checks: Continuously audits recovery region infrastructure against active region capacity, VPC configurations, and AWS service quotas, publishing a red/green readiness status.
+- B. ARC Routing Controls: Executes data-plane traffic shifting across regional clusters using simple on/off switches that interact with DNS failover health checks.
 - C. AWS Fault Injection Service (FIS): Executes automated fault injection experiments that continuously disrupt availability zones to verify failover thresholds.
 - D. AWS Config Conformance Packs: Evaluates CloudFormation templates in source control against CIS Benchmarks and triggers automated SSM remediation runbooks.
 
@@ -262,10 +262,10 @@ To protect active rendering jobs, worker nodes must dynamically enable **Instanc
 
 ---
 
-### Question 11: Sub-Second Multi-Region Failover with Route 53 ARC Routing Controls
+### Question 11: Sub-Second Multi-Region Failover with ARC Routing Controls
 **Answer:** A  
 **Explanation:**  
-**Amazon Route 53 Application Recovery Controller (ARC) Routing Controls** provide simple, highly reliable on/off switches deployed across 5 regional data-plane cluster endpoints. Because they execute purely on the data plane with a 5-cluster quorum, they are 100% immune to regional AWS control plane outages (such as disruptions to the Route 53 management console or APIs). Flipping an ARC routing control instantly changes Route 53 DNS failover health checks, redirecting 100% of traffic within seconds.
+**Amazon Application Recovery Controller (ARC) Routing Controls** provide simple, highly reliable on/off switches deployed across 5 regional data-plane cluster endpoints. Because they execute purely on the data plane with a 5-cluster quorum, they are 100% immune to regional AWS control plane outages (such as disruptions to the Route 53 management console or APIs). Flipping an ARC routing control instantly changes Route 53 DNS failover health checks, redirecting 100% of traffic within seconds.
 
 ---
 
@@ -276,10 +276,10 @@ For Network Load Balancers, setting the Target Group **Deregistration Delay** to
 
 ---
 
-### Question 13: Route 53 ARC Readiness Checks vs. Routing Controls
+### Question 13: ARC Readiness Checks vs. Routing Controls
 **Answer:** A  
 **Explanation:**  
-**Route 53 ARC Readiness Checks** continuously monitor AWS resource configurations, capacity allocations, and service quotas in secondary recovery regions, comparing them against the primary active region. Readiness checks ensure that the recovery environment is physically prepared to handle 100% of production traffic before an operator executes a traffic shift, alerting teams to capacity drift or missing quotas ahead of time.
+**ARC Readiness Checks** continuously monitor AWS resource configurations, capacity allocations, and service quotas in secondary recovery regions, comparing them against the primary active region. Readiness checks ensure that the recovery environment is physically prepared to handle 100% of production traffic before an operator executes a traffic shift, alerting teams to capacity drift or missing quotas ahead of time.
 
 ---
 

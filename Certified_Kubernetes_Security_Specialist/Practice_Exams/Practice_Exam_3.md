@@ -84,7 +84,7 @@ spec:
 
 ### Task 10: Kyverno Policy for Disallowing Root Users (Weight: 6%)
 **Context:** `kubectl config use-context k8s-security`  
-**Scenario:** Deploy a Kyverno `ClusterPolicy` named `disallow-root-execution` that validates that all pods enforce `runAsNonRoot: true` in their pod or container securityContext.
+**Scenario:** Deploy a Kyverno `ValidatingPolicy` (`policies.kyverno.io/v1`) named `disallow-root-execution` that validates that all pods enforce `runAsNonRoot: true` in their pod or container securityContext.
 
 ---
 

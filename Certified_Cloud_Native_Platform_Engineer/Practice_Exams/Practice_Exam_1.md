@@ -2,7 +2,7 @@
 
 **Time Limit:** 120 Minutes  
 **Passing Score:** 70% (Score Target: $\ge 80\%$)  
-**Topology:** Kubernetes v1.31+, Argo CD v2.12+, Crossplane v1.16+, Kyverno v1.12+, OTel Collector, KEDA, Cilium  
+**Topology:** Kubernetes v1.37, Argo CD 3.x, Argo Rollouts, Flux, Crossplane v2 (namespaced XRs), Kyverno 1.20 (`policies.kyverno.io/v1`), ESO (`external-secrets.io/v1`), OpenTelemetry Operator, KEDA, Gateway API, Cilium  
 **Format:** 15 Real-World Hands-On Platform Engineering Tasks with Full Solution Manifests & Verification Commands
 
 ---
@@ -184,23 +184,21 @@ kubectl argo rollouts get rollout order-api -n orders --watch
 **Scenario:** Build a self-service platform API allowing developers to request a PostgreSQL database without writing cloud-specific infrastructure code.
 **Requirements:**
 1. Define an XRD named `xpostgresqlinstances.database.platform.io`.
-2. Group: `database.platform.io`, Claim Name: `PostgreSQLInstance`, Kind: `XPostgreSQLInstance`.
+2. Group: `database.platform.io`, Kind: `XPostgreSQLInstance`, **namespaced** (Crossplane v2 — developers create the XR directly; no Claim).
 3. Accept spec fields: `storageGB` (integer) and `engineVersion` (string).
 
 **Solution:**
 ```yaml
-apiVersion: apiextensions.crossplane.io/v1
+apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: xpostgresqlinstances.database.platform.io
 spec:
+  scope: Namespaced          # v2 default: developers create the XR itself in their namespace (no Claim)
   group: database.platform.io
   names:
     kind: XPostgreSQLInstance
     plural: xpostgresqlinstances
-  claimNames:
-    kind: PostgreSQLInstance
-    plural: postgresqlinstances
   versions:
     - name: v1alpha1
       served: true
@@ -211,11 +209,11 @@ spec:
           properties:
             spec:
               type: object
-              required: [storageGB, engineVersion]
+              required: [storageGB]
               properties:
                 storageGB:
                   type: integer
-                  minimum: 10
+                  minimum: 20
                   maximum: 1000
                 engineVersion:
                   type: string
@@ -229,43 +227,46 @@ kubectl get xrd
 
 ---
 
-### Task 5: Kyverno ClusterPolicy Disallowing Privileged Pods (Weight: 6%)
+### Task 5: Kyverno ValidatingPolicy Disallowing Privileged Pods (Weight: 6%)
 **Scenario:** Enforce CIS Kubernetes Benchmark compliance across the cluster.
 **Requirements:**
-1. Create a `ClusterPolicy` named `disallow-privileged`.
+1. Create a `ValidatingPolicy` (`policies.kyverno.io/v1`) named `disallow-privileged`.
 2. Block (`Enforce`) any Pod where `securityContext.privileged` is set to `true`.
 3. Exclude the `kube-system` and `kyverno` namespaces from the policy.
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: disallow-privileged
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: check-privileged-containers
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces:
-                - "!kube-system"
-                - "!kyverno"
-      validate:
-        message: "Privileged containers are strictly prohibited."
-        pattern:
-          spec:
-            containers:
-              - securityContext:
-                  privileged: "!true"
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true      # also report on existing pods (PolicyReports)
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kyverno]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || c.securityContext.privileged == false) &&
+        (!has(object.spec.initContainers) || object.spec.initContainers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || c.securityContext.privileged == false))
+      message: "Privileged containers are strictly prohibited."
 ```
 **Verification:**
 ```bash
 kubectl apply -f kyverno-privileged.yaml
-kubectl run test-fail --image=nginx --privileged=true (Must be rejected)
+kubectl run test-fail --image=nginx --privileged=true   # must be rejected by the Kyverno webhook
+kubectl run test-ok --image=nginx                         # must be admitted
 ```
 
 ---
@@ -279,7 +280,7 @@ kubectl run test-fail --image=nginx --privileged=true (Must be rejected)
 
 **Solution:**
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: billing-db-secret
@@ -316,13 +317,13 @@ kubectl get secret billing-db-credentials -n billing
 
 **Solution:**
 ```yaml
-apiVersion: opentelemetry.io/v1alpha1
+apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
   name: otel-gateway
   namespace: observability
 spec:
-  config: |
+  config:
     receivers:
       otlp:
         protocols:
@@ -485,7 +486,7 @@ spec:
 kubectl create namespace pci-compliance --dry-run=client -o yaml | kubectl apply -f -
 kubectl label --overwrite namespace pci-compliance \
   pod-security.kubernetes.io/enforce=restricted \
-  pod-security.kubernetes.io/enforce-version=v1.31 \
+  pod-security.kubernetes.io/enforce-version=v1.37 \
   pod-security.kubernetes.io/warn=restricted \
   pod-security.kubernetes.io/warn-version=latest \
   pod-security.kubernetes.io/audit=restricted \
@@ -585,30 +586,42 @@ spec:
 **Scenario:** Block all pods in namespace `secure-apps` whose images are not signed with the platform Cosign public key stored in Secret `cosign-pub` in namespace `kyverno`.
 
 **Solution:**
-```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+```bash
+# ImageValidatingPolicy has no Secret reference for keys: embed the PEM public key inline
+# (cosign.pub comes from `COSIGN_PASSWORD="" cosign generate-key-pair` or the platform team).
+PUBKEY=$(sed 's/^/            /' cosign.pub)
+kubectl apply -f - <<EOF
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: verify-app-signatures
 spec:
-  validationFailureAction: Enforce
-  webhookTimeoutSeconds: 30
-  rules:
-    - name: verify-signature
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: [secure-apps]
-      verifyImages:
-        - imageReferences:
-            - "ghcr.io/enterprise/*"
-          attestors:
-            - entries:
-                - keys:
-                    secret:
-                      name: cosign-pub
-                      namespace: kyverno
+  webhookConfiguration:
+    timeoutSeconds: 30
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: secure-apps
+  matchImageReferences:
+    - glob: "ghcr.io/enterprise/*"
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+${PUBKEY}
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: "Image is not signed by the platform Cosign key."
+EOF
+kubectl get imagevalidatingpolicies verify-app-signatures
 ```
 
 ---

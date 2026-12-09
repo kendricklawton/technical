@@ -121,7 +121,7 @@ Amazon Bedrock Knowledge Bases uses a structured JSON AST for `RetrievalFilter` 
 ---
 
 ### Question 4
-A microservice invokes `anthropic.claude-3-5-sonnet-20241022-v2:0` via the Amazon Bedrock `Converse` API to extract structured insurance claim entities from adjuster notes and insert the resulting JSON payload directly into an Amazon DynamoDB table. Currently, the system prompt states: *"Extract the claim fields and output ONLY raw valid JSON matching our schema."* However, on roughly 2% of requests—especially when adjuster notes contain ambiguous phrasing—the model prepends `"Certainly! Here is the extracted JSON data:\n\`\`\`json\n..."` or omits required boolean fields, causing `json.loads()` and schema validation in the downstream Lambda function to throw unhandled exceptions.
+A microservice invokes `anthropic.claude-sonnet-4-6` via the Amazon Bedrock `Converse` API to extract structured insurance claim entities from adjuster notes and insert the resulting JSON payload directly into an Amazon DynamoDB table. Currently, the system prompt states: *"Extract the claim fields and output ONLY raw valid JSON matching our schema."* However, on roughly 2% of requests—especially when adjuster notes contain ambiguous phrasing—the model prepends `"Certainly! Here is the extracted JSON data:\n\`\`\`json\n..."` or omits required boolean fields, causing `json.loads()` and schema validation in the downstream Lambda function to throw unhandled exceptions.
 
 Which architectural change in the Bedrock `Converse` API call provides the strongest guarantee that the model output will strictly adhere to the required JSON Schema without conversational preamble?
 
@@ -136,7 +136,7 @@ Which architectural change in the Bedrock `Converse` API call provides the stron
 **Correct Answer: B**
 
 #### Explanation
-To enforce **deterministic JSON Schema conformance** on Amazon Bedrock with Anthropic Claude 3.x and Amazon Nova models, define the exact JSON Schema (`type`, `properties`, `required`, `enum`) inside a **Converse API `toolSpec.inputSchema.json`** and set **`toolConfig.toolChoice = {"tool": {"name": "<tool_name>"}}`**. Forcing tool selection bypasses conversational text generation and constrains the model to emit a structured `toolUse` content block whose `input` payload conforms to the declared JSON Schema.
+To enforce **deterministic JSON Schema conformance** on Amazon Bedrock with Anthropic Claude and Amazon Nova models, define the exact JSON Schema (`type`, `properties`, `required`, `enum`) inside a **Converse API `toolSpec.inputSchema.json`** and set **`toolConfig.toolChoice = {"tool": {"name": "<tool_name>"}}`**. Forcing tool selection bypasses conversational text generation and constrains the model to emit a structured `toolUse` content block whose `input` payload conforms to the declared JSON Schema.
 
 #### Distractor Analysis
 - **Why A is incorrect**: Retrying up to 50 times at `temperature = 1.0` explodes token cost and latency while increasing hallucination risk.
@@ -147,7 +147,7 @@ To enforce **deterministic JSON Schema conformance** on Amazon Bedrock with Anth
 ---
 
 ### Question 5
-An enterprise legal analysis application uses the Amazon Bedrock `Converse` API with `anthropic.claude-3-5-sonnet-20241022-v2:0`. For each contract under review, a legal analyst asks an average of 15 sequential follow-up questions over a 4-minute session. Every single request includes:
+An enterprise legal analysis application uses the Amazon Bedrock `Converse` API with `anthropic.claude-sonnet-4-6`. For each contract under review, a legal analyst asks an average of 15 sequential follow-up questions over a 4-minute session. Every single request includes:
 1. A 3,500-token system prompt containing corporate legal playbook rules.
 2. A 45,000-token master services agreement (MSA) document.
 3. The analyst's 50-token follow-up question.
@@ -210,7 +210,7 @@ A consumer electronics company operates a community troubleshooting RAG assistan
 The architect wants to implement **HyDE (Hypothetical Document Embeddings)** before querying the vector store. How does the HyDE pattern work in this architecture?
 
 - **A.** Delete all real service manuals from the vector store and replace them with AI-generated hypothetical manuals at ingestion time.
-- **B.** First pass the user's short query to a fast, low-cost FM (e.g., Amazon Nova Micro or Claude 3.5 Haiku) to generate a hypothetical formal service-manual resolution passage; next, embed that hypothetical passage using Amazon Titan Text Embeddings V2; finally, use the resulting vector to search the vector database for real, verified service manual chunks.
+- **B.** First pass the user's short query to a fast, low-cost FM (e.g., Amazon Nova Micro or Claude Haiku 4.5) to generate a hypothetical formal service-manual resolution passage; next, embed that hypothetical passage using Amazon Titan Text Embeddings V2; finally, use the resulting vector to search the vector database for real, verified service manual chunks.
 - **C.** Embed only the first word of the user's query (`"TV"`) and use a random number generator to populate the remaining 1023 dimensions.
 - **D.** Force the user to rewrite their question 10 times until its token length exceeds 500 tokens.
 
@@ -265,10 +265,10 @@ Which Amazon Bedrock capability should the developer use?
 ---
 
 ### Question 9
-A developer is configuring **Extended Thinking** on `anthropic.claude-3-7-sonnet-20250219-v1:0` via the Amazon Bedrock `Converse` API to solve a complex combinatorial supply-chain scheduling optimization problem. The developer constructs the following request payload:
+A developer is configuring **Extended Thinking** on `anthropic.claude-sonnet-4-6` via the Amazon Bedrock `Converse` API to solve a complex combinatorial supply-chain scheduling optimization problem. The developer constructs the following request payload:
 ```python
 response = bedrock_runtime.converse(
-    modelId="us.anthropic.claude-3-7-sonnet-20250219-v1:0",
+    modelId="us.anthropic.claude-sonnet-4-6",
     messages=[{"role": "user", "content": [{"text": problem_statement}]}],
     inferenceConfig={
         "maxTokens": 4000,

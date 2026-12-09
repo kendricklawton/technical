@@ -17,7 +17,7 @@ Your security team requires a dedicated monitoring automation account that can i
 4. Create a second `ClusterRole` named `node-viewer` that grants `get`, `list`, and `watch` on `nodes`.
 5. Bind `workload-auditor` to `ops-inspector` (from namespace `payments`) inside **both** the `payments` and `inventory` namespaces using namespaced `RoleBindings` (`auditor-payments-rb` and `auditor-inventory-rb`).
 6. Bind `node-viewer` to `ops-inspector` cluster-wide using a `ClusterRoleBinding` named `ops-node-viewer-crb`.
-7. Create a Pod named `inspector-pod` in namespace `payments` running `bitnami/kubectl:latest` (command `sleep 3600`) configured to use the `ops-inspector` `ServiceAccount`.
+7. Create a Pod named `inspector-pod` in namespace `payments` running `busybox:1.36` (command `sleep 3600`) configured to use the `ops-inspector` `ServiceAccount`.
 
 ### Step-by-Step Solution
 
@@ -69,8 +69,8 @@ metadata:
 spec:
   serviceAccountName: ops-inspector
   containers:
-  - name: kubectl
-    image: bitnami/kubectl:latest
+  - name: inspector
+    image: busybox:1.36
     command: ["/bin/sh", "-c", "sleep 3600"]
 ```
 ```bash
@@ -87,6 +87,10 @@ kubectl auth can-i get nodes --as=system:serviceaccount:payments:ops-inspector
 # Should return "no" (scoped out of kube-system and no delete verb):
 kubectl auth can-i get pods -n kube-system --as=system:serviceaccount:payments:ops-inspector
 kubectl auth can-i delete deployments -n payments --as=system:serviceaccount:payments:ops-inspector
+
+# The Pod really runs as the ServiceAccount (projected token mounted):
+kubectl get pod inspector-pod -n payments -o jsonpath='{.spec.serviceAccountName}{"\n"}'
+kubectl exec -n payments inspector-pod -- ls /var/run/secrets/kubernetes.io/serviceaccount/
 ```
 
 ---
@@ -94,10 +98,10 @@ kubectl auth can-i delete deployments -n payments --as=system:serviceaccount:pay
 ## Lab 2: Zero-Downtime Control Plane & Worker Node Minor Version Upgrade with `kubeadm`
 
 ### Scenario & Requirements
-You are managing a 2-node cluster (`cka-cp1` and `cka-worker1`) currently running Kubernetes `v1.31.0`. Upgrade the entire cluster to `v1.31.2` with zero workload downtime:
-1. Drain the control plane node (`cka-cp1`) safely before upgrading.
-2. Upgrade `kubeadm`, the control plane components (**including `etcd`**), `kubelet`, and `kubectl` on `cka-cp1` to `1.31.2`, then uncordon `cka-cp1`.
-3. Drain `cka-worker1`, upgrade `kubeadm`, local kubelet configuration, `kubelet`, and `kubectl` on `cka-worker1` to `1.31.2`, and uncordon `cka-worker1`.
+You are managing a 2-node cluster (`cka-cp1` and `cka-worker1`) currently running Kubernetes `v1.36.4`. Upgrade the entire cluster to `v1.37.2` (one minor version — skipping minors is not supported) with zero workload downtime:
+1. Point the `pkgs.k8s.io` apt repository on each node at the `v1.37` channel (the community repositories are split per minor version, so a minor upgrade is impossible until the repo line changes).
+2. Drain the control plane node (`cka-cp1`), upgrade `kubeadm`, the control plane components (**including `etcd`**), `kubelet`, and `kubectl` to `1.37.2`, then uncordon `cka-cp1`.
+3. Drain `cka-worker1`, upgrade `kubeadm`, the local kubelet configuration, `kubelet`, and `kubectl` to `1.37.2`, and uncordon `cka-worker1`.
 
 ### Step-by-Step Solution
 
@@ -106,29 +110,32 @@ You are managing a 2-node cluster (`cka-cp1` and `cka-worker1`) currently runnin
 # 1. Cordon and drain cka-cp1 from the jump host
 kubectl drain cka-cp1 --ignore-daemonsets
 
-# 2. SSH into cka-cp1
+# 2. SSH into cka-cp1 and switch the apt channel from v1.36 to v1.37
 ssh cka-cp1
+sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
+cat /etc/apt/sources.list.d/kubernetes.list
+# deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /
 sudo apt-get update
 
-# 3. Check exact package version string in apt cache
-sudo apt-cache madison kubeadm | grep 1.31.2
-# Output: kubeadm | 1.31.2-1.1 | https://pkgs.k8s.io/core:/stable:/v1.31/deb/ Packages
+# 3. Check the exact package version string in the apt cache
+sudo apt-cache madison kubeadm | grep 1.37.2
+# Output: kubeadm | 1.37.2-1.1 | https://pkgs.k8s.io/core:/stable:/v1.37/deb  Packages
 
 # 4. Unhold, upgrade, and re-hold kubeadm
 sudo apt-mark unhold kubeadm
-sudo apt-get install -y kubeadm=1.31.2-1.1
+sudo apt-get install -y kubeadm=1.37.2-1.1
 sudo apt-mark hold kubeadm
 
 # 5. Verify kubeadm version and run upgrade plan
 sudo kubeadm version
 sudo kubeadm upgrade plan
 
-# 6. Apply the upgrade to the control plane
-sudo kubeadm upgrade apply v1.31.2 -y
+# 6. Apply the upgrade to the control plane (upgrades static pods, including etcd, and CoreDNS/kube-proxy add-ons)
+sudo kubeadm upgrade apply v1.37.2 -y
 
 # 7. Unhold, upgrade, and re-hold kubelet and kubectl
 sudo apt-mark unhold kubelet kubectl
-sudo apt-get install -y kubelet=1.31.2-1.1 kubectl=1.31.2-1.1
+sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 sudo apt-mark hold kubelet kubectl
 
 # 8. Reload systemd daemon and restart kubelet
@@ -145,13 +152,14 @@ kubectl uncordon cka-cp1
 # 1. Drain cka-worker1 from the jump host
 kubectl drain cka-worker1 --ignore-daemonsets --delete-emptydir-data
 
-# 2. SSH into cka-worker1
+# 2. SSH into cka-worker1 and switch the apt channel to v1.37
 ssh cka-worker1
+sudo sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
 sudo apt-get update
 
 # 3. Upgrade kubeadm on worker node
 sudo apt-mark unhold kubeadm
-sudo apt-get install -y kubeadm=1.31.2-1.1
+sudo apt-get install -y kubeadm=1.37.2-1.1
 sudo apt-mark hold kubeadm
 
 # 4. Upgrade node kubelet configuration (Notice: `upgrade node`, NOT `upgrade apply`!)
@@ -159,7 +167,7 @@ sudo kubeadm upgrade node
 
 # 5. Upgrade kubelet and kubectl on worker node
 sudo apt-mark unhold kubelet kubectl
-sudo apt-get install -y kubelet=1.31.2-1.1 kubectl=1.31.2-1.1
+sudo apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 sudo apt-mark hold kubelet kubectl
 
 # 6. Restart kubelet service
@@ -174,7 +182,9 @@ kubectl uncordon cka-worker1
 ### Verification Commands
 ```bash
 kubectl get nodes -o wide
-# Both cka-cp1 and cka-worker1 must show STATUS=Ready and VERSION=v1.31.2
+# Both cka-cp1 and cka-worker1 must show STATUS=Ready and VERSION=v1.37.2
+kubectl -n kube-system get pod -l component=etcd -o jsonpath='{.items[0].spec.containers[0].image}'; echo
+# The etcd image tag is bumped by `kubeadm upgrade apply` (etcd 3.6.x for v1.37)
 ```
 
 ---
@@ -201,14 +211,15 @@ sudo grep -E "cert-file|key-file|trusted-ca-file|listen-client-urls" /etc/kubern
 #### 2. Save the `etcd` Snapshot
 ```bash
 sudo mkdir -p /var/backups
-ETCDCTL_API=3 sudo etcdctl snapshot save /var/backups/etcd-snapshot-pre-change.db \
+# `snapshot save` talks to the live member, so it still uses etcdctl + TLS flags (API v3 is the default; no ETCDCTL_API needed)
+sudo etcdctl snapshot save /var/backups/etcd-snapshot-pre-change.db \
   --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key
 
-# Verify the snapshot status
-ETCDCTL_API=3 sudo etcdctl snapshot status /var/backups/etcd-snapshot-pre-change.db --write-out=table
+# Verify the snapshot file offline with etcdutl (`etcdctl snapshot status` was removed in etcd 3.6)
+sudo etcdutl snapshot status /var/backups/etcd-snapshot-pre-change.db --write-out=table
 ```
 
 #### 3. Simulate Accidental Deletion
@@ -220,7 +231,8 @@ kubectl get ns critical-prod
 
 #### 4. Restore the Snapshot to `/var/lib/etcd-restored`
 ```bash
-ETCDCTL_API=3 sudo etcdctl snapshot restore /var/backups/etcd-snapshot-pre-change.db \
+# Restore is an offline file operation: use etcdutl (`etcdctl snapshot restore` was removed in etcd 3.6, which ships with v1.37)
+sudo etcdutl snapshot restore /var/backups/etcd-snapshot-pre-change.db \
   --data-dir=/var/lib/etcd-restored
 
 # Verify the restored directory exists and contains member/snap/db
@@ -255,12 +267,12 @@ kubectl get secret api-keys -n critical-prod -o jsonpath='{.data.STRIPE_KEY}' | 
 ## Lab 4: Managing Releases and Customizing Chart Values with Helm
 
 ### Scenario & Requirements
-1. Add the official Bitnami Helm repository (`https://charts.bitnami.com/bitnami`) under the name `bitnami` and update your local repo index.
-2. Search for the `bitnami/nginx` chart and extract its default `values.yaml` to `/root/nginx-default-values.yaml`.
-3. Install a Helm release named `edge-gateway` in the `ingress-edge` namespace (create the namespace automatically) using `bitnami/nginx` with:
+1. Add the `podinfo` Helm repository (`https://stefanprodan.github.io/podinfo`) under the name `podinfo` and update your local repo index.
+2. Search for the `podinfo/podinfo` chart and extract its default `values.yaml` to `/root/podinfo-default-values.yaml`.
+3. Install a Helm release named `edge-gateway` in the `ingress-edge` namespace (create the namespace automatically) using `podinfo/podinfo` with:
    - `replicaCount=2`
    - `service.type=NodePort`
-   - `service.nodePorts.http=30088`
+   - `service.nodePort=30088`
 4. Upgrade the `edge-gateway` release to scale `replicaCount=3` while keeping all previously configured custom values intact.
 5. Roll back the `edge-gateway` release to revision `1` and verify replicas return to `2`.
 
@@ -268,22 +280,23 @@ kubectl get secret api-keys -n critical-prod -o jsonpath='{.data.STRIPE_KEY}' | 
 
 ```bash
 # 1. Add and update repository
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add podinfo https://stefanprodan.github.io/podinfo
 helm repo update
 
-# 2. Save default chart values
-helm show values bitnami/nginx > /root/nginx-default-values.yaml
+# 2. Search, then save default chart values
+helm search repo podinfo/podinfo
+helm show values podinfo/podinfo > /root/podinfo-default-values.yaml
 
 # 3. Install release with custom parameters
-helm install edge-gateway bitnami/nginx \
+helm install edge-gateway podinfo/podinfo \
   --namespace ingress-edge \
   --create-namespace \
   --set replicaCount=2 \
   --set service.type=NodePort \
-  --set service.nodePorts.http=30088
+  --set service.nodePort=30088
 
 # 4. Upgrade release to 3 replicas while reusing existing values
-helm upgrade edge-gateway bitnami/nginx \
+helm upgrade edge-gateway podinfo/podinfo \
   --namespace ingress-edge \
   --reuse-values \
   --set replicaCount=3
@@ -301,7 +314,7 @@ helm rollback edge-gateway 1 -n ingress-edge
 helm list -n ingress-edge
 helm history edge-gateway -n ingress-edge
 kubectl get deploy,svc -n ingress-edge
-# Deployment shows 2/2 Ready; Service shows NodePort 80:30088/TCP (Revision 3 active after rollback to 1)
+# Deployment shows 2/2 Ready; Service shows NodePort 9898:30088/TCP (Revision 3 active after rollback to 1)
 ```
 
 ---

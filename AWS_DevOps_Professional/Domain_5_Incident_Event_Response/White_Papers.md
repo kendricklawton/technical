@@ -34,16 +34,16 @@
 ### 2.1 [Amazon EventBridge User Guide](https://docs.aws.amazon.com/eventbridge/latest/userguide/)
 * **Deep Dive:**
   * **Event Patterns:** Content filtering using JSON matching (prefix, wildcard, numeric range, IP address, null matching).
-  * **Input Transformer:** Transforming incoming raw event schemas into clean, human-readable notifications for AWS SNS or Chatbot payloads.
+  * **Input Transformer:** Transforming incoming raw event schemas into clean, human-readable notifications for Amazon SNS or Amazon Q Developer in chat applications payloads.
   * **Archive and Replay:** Recording all events passing through an event bus to an EventBridge Archive; replaying historical events to test new microservices or recover from processing failures.
   * **Global Endpoints:** Multi-region automatic failover for event ingestion with Route 53 health check integration.
   * **EventBridge Pipes:** Point-to-point integrations connecting sources (DynamoDB Streams, Kinesis, SQS) to targets with optional filtering and enrichment (Lambda, Step Functions).
 
 ### 2.2 [AWS Systems Manager Incident Manager & Automation](https://docs.aws.amazon.com/incident-manager/latest/userguide/)
 * **Deep Dive:**
-  * **Response Plans:** Pre-configured playbooks defining chat channels (AWS Chatbot / Slack), escalation plans, and automated remediation runbooks.
+  * **Response Plans:** Pre-configured playbooks defining chat channels (Amazon Q Developer in chat applications / Slack), escalation plans, and automated remediation runbooks.
   * **Automation Documents (SSM Runbooks):** Executing multi-step operational tasks with concurrency controls (`MaxConcurrency`, `MaxErrors`), approval gates, and multi-account execution (`AWS-RunPatchBaseline`, `AWS-CreateImage`).
-  * **AWS Chatbot Integration:** Bi-directional ChatOps in Slack or Microsoft Teams allowing engineers to run SSM runbooks, approve CodePipeline actions, and query CloudWatch metrics directly from chat.
+  * **Amazon Q Developer in chat applications Integration:** Bi-directional ChatOps in Slack or Microsoft Teams allowing engineers to run SSM runbooks, approve CodePipeline actions, and query CloudWatch metrics directly from chat.
 
 ### 2.3 [AWS Health API & Health Dashboard](https://docs.aws.amazon.com/health/latest/ug/)
 * **Deep Dive:**

@@ -6,16 +6,16 @@
 
 **Q1.** `accesschk.exe -uwcqv youruser *` shows you have `SERVICE_CHANGE_CONFIG` on a SYSTEM service. Which action escalates, and what must you preserve?
 
-- A. Reconfigure the service binPath to your payload and restart it, recording the original binPath to restore later.
-- B. Delete the service and recreate it under your own user account to inherit SYSTEM.
+- A. Delete the service and recreate it under your own user account to inherit SYSTEM.
+- B. Reconfigure the service binPath to your payload and restart it, recording the original binPath to restore later.
 - C. Change the service start type to disabled so it reloads your payload on boot.
 - D. Rename the service so the SCM launches a fallback shell in its place.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**Correct: A.** `SERVICE_CHANGE_CONFIG` lets you `sc config <svc> binPath= "...payload"`; restarting runs it as the service account (SYSTEM). Preserve the original binPath so you can restore the service for the client.
+**Correct: B.** `SERVICE_CHANGE_CONFIG` lets you `sc config <svc> binPath= "...payload"`; restarting runs it as the service account (SYSTEM). Preserve the original binPath so you can restore the service for the client.
 
-- **B** is wrong: recreating "under your own user" would run as *you*, not SYSTEM, and deletion is destructive.
+- **A** is wrong: recreating "under your own user" would run as *you*, not SYSTEM, and deletion is destructive.
 - **C** is wrong: disabling prevents it from starting at all; nothing of yours runs.
 - **D** is wrong: renaming does not spawn a fallback shell; the SCM just fails to find it.
 </details>
@@ -24,17 +24,17 @@
 
 **Q2.** A service has `binPath = C:\Program Files\Acme Agent\agent.exe` (unquoted). Which path does Windows try *first*, and when is it exploitable?
 
-- A. `C:\Program.exe` first; exploitable if you can write to a probed earlier location such as `C:\`.
+- A. `C:\Program Files\Acme.exe` first; exploitable only if `Program Files` is writable.
 - B. `C:\Program Files\Acme Agent\agent.exe` first; exploitable only if that exact file is writable.
-- C. `C:\Program Files\Acme.exe` first; exploitable only if `Program Files` is writable.
+- C. `C:\Program.exe` first; exploitable if you can write to a probed earlier location such as `C:\`.
 - D. The last segment first; exploitable only if the final directory is writable.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**Correct: A.** With an unquoted path, `CreateProcess` tries `C:\Program.exe`, then `C:\Program Files\Acme.exe`, then the real target. It is exploitable wherever you can write an executable in a probed-earlier location (often an intermediate dir; `C:\` root is usually not writable by non-admins but the mechanic is the same).
+**Correct: C.** With an unquoted path, `CreateProcess` tries `C:\Program.exe`, then `C:\Program Files\Acme.exe`, then the real target. It is exploitable wherever you can write an executable in a probed-earlier location (often an intermediate dir; `C:\` root is usually not writable by non-admins but the mechanic is the same).
 
+- **A** names the wrong first probe (the first is `C:\Program.exe`).
 - **B** describes the *writable-binary* case, not the unquoted-path mechanic.
-- **C** names the wrong first probe (the first is `C:\Program.exe`).
 - **D** inverts the search order; probing goes left to right, not from the last segment.
 </details>
 
@@ -42,17 +42,17 @@
 
 **Q3.** You want to confirm which DLL a SYSTEM service fails to find so you can hijack it. Which Procmon filter isolates the opportunity?
 
-- A. Result is `NAME NOT FOUND` and Path ends with `.dll`, scoped to the service process.
+- A. Path contains `System32` and Result is `SUCCESS`, scoped to the service process.
 - B. Operation is `RegOpenKey` and Result is `SUCCESS`, scoped to all processes.
-- C. Path contains `System32` and Result is `SUCCESS`, scoped to the service process.
+- C. Result is `NAME NOT FOUND` and Path ends with `.dll`, scoped to the service process.
 - D. Operation is `Process Create` and Result is `ACCESS DENIED`, scoped to all processes.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**Correct: A.** A `NAME NOT FOUND` on a `.dll` the service tries to load — in a directory you can write to — is exactly the hijack opportunity; scoping to the process cuts noise.
+**Correct: C.** A `NAME NOT FOUND` on a `.dll` the service tries to load — in a directory you can write to — is exactly the hijack opportunity; scoping to the process cuts noise.
 
+- **A** shows DLLs it *did* find in System32 (not writable, not missed).
 - **B** finds successful registry reads, irrelevant to a missing-DLL hijack.
-- **C** shows DLLs it *did* find in System32 (not writable, not missed).
 - **D** targets process creation denials, not DLL load failures.
 </details>
 
@@ -78,16 +78,16 @@
 
 **Q5.** DLL hijacking relies on the Windows DLL search order. Which statement about that order is correct for a default (safe-search-enabled) system?
 
-- A. The application's own directory is searched before the system directories.
-- B. The current working directory is always searched first, before the application directory.
+- A. The current working directory is always searched first, before the application directory.
+- B. The application's own directory is searched before the system directories.
 - C. The `PATH` directories are searched before the application directory.
 - D. Only `System32` is ever searched, so hijacking requires write access there.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**Correct: A.** With SafeDllSearchMode (default), the executable's directory is searched first, then system dirs, then `PATH`. A writable app directory (or a missing DLL resolved from a writable location) enables hijacking.
+**Correct: B.** With SafeDllSearchMode (default), the executable's directory is searched first, then system dirs, then `PATH`. A writable app directory (or a missing DLL resolved from a writable location) enables hijacking.
 
-- **B** is wrong: safe search mode moves the CWD *after* the system directories precisely to reduce hijacking.
+- **A** is wrong: safe search mode moves the CWD *after* the system directories precisely to reduce hijacking.
 - **C** is wrong: `PATH` is searched *after* the application and system directories.
 - **D** is wrong: multiple locations are searched, not only System32.
 </details>
@@ -96,36 +96,36 @@
 
 **Q6.** You find a weak ACL on `HKLM\SYSTEM\CurrentControlSet\Services\Vuln`. Which modification is equivalent to reconfiguring the service binary?
 
-- A. Set the `ImagePath` value to your payload, so the SCM launches it as the service account.
+- A. Set the `Type` value to 0x10, so the service runs in an elevated session.
 - B. Set the `Start` value to 4, so the service disables and reloads your payload.
 - C. Delete the `ObjectName` value, so the service defaults to running as your user.
-- D. Set the `Type` value to 0x10, so the service runs in an elevated session.
+- D. Set the `ImagePath` value to your payload, so the SCM launches it as the service account.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**Correct: A.** `ImagePath` is the on-disk command the SCM runs; writable access to the service key lets you point it at your payload — the registry-side equivalent of `sc config binPath=`.
+**Correct: D.** `ImagePath` is the on-disk command the SCM runs; writable access to the service key lets you point it at your payload — the registry-side equivalent of `sc config binPath=`.
 
+- **A** is wrong: `Type` controls service kind (own/shared/driver), not an "elevated session," and does not set your binary.
 - **B** is wrong: `Start=4` disables the service; it does not run your payload.
 - **C** is wrong: deleting `ObjectName` does not make it run as *you*; it defaults to LocalSystem, and this does not set your binary.
-- **D** is wrong: `Type` controls service kind (own/shared/driver), not an "elevated session," and does not set your binary.
 </details>
 
 ---
 
 **Q7.** Before changing a production service's binPath on a real engagement, what is the professional sequence?
 
-- A. Record the current configuration, make the change to demonstrate impact, then restore the original configuration.
+- A. Disable Windows Defender so your payload binary is not quarantined during the test.
 - B. Change it permanently and leave your payload installed as proof for the client to find.
 - C. Stop all other services first so your change cannot be interrupted by dependencies.
-- D. Disable Windows Defender so your payload binary is not quarantined during the test.
+- D. Record the current configuration, make the change to demonstrate impact, then restore the original configuration.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**Correct: A.** Capture the original (`sc qc`), demonstrate the escalation, then restore — proving impact without leaving the service broken.
+**Correct: D.** Capture the original (`sc qc`), demonstrate the escalation, then restore — proving impact without leaving the service broken.
 
+- **A** is wrong: disabling security controls is destructive and out of scope unless explicitly authorised.
 - **B** is wrong: leaving a payload installed is unprofessional and risky for the client.
 - **C** is wrong: stopping unrelated services causes unnecessary disruption.
-- **D** is wrong: disabling security controls is destructive and out of scope unless explicitly authorised.
 </details>
 
 ---

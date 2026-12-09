@@ -29,7 +29,7 @@ journalctl -u kubelet -n 50 --no-pager
 
 ---
 
-## 1. Domain 1: Cluster Setup (10%)
+## 1. Domain 1: Cluster Setup (15%)
 
 ### 1.1 Default-Deny & Multi-Tier NetworkPolicies
 
@@ -282,24 +282,27 @@ spec:
 ### 2.3 Upgrading a Kubernetes Cluster (`kubeadm`)
 
 ```bash
+# Minor upgrade 1.36.x -> 1.37.2. pkgs.k8s.io repos are per minor: switch the channel first
+# (a patch upgrade inside 1.37 skips the sed).
 # Control Plane Node
-apt-mark unhold kubeadm && apt-get update && apt-get install -y kubeadm=1.31.1-1.1 && apt-mark hold kubeadm
+sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
+apt-mark unhold kubeadm && apt-get update && apt-get install -y kubeadm=1.37.2-1.1 && apt-mark hold kubeadm
 kubeadm upgrade plan
-kubeadm upgrade apply v1.31.1 -y
+kubeadm upgrade apply v1.37.2 -y
 kubectl drain controlplane --ignore-daemonsets
-apt-mark unhold kubelet kubectl && apt-get install -y kubelet=1.31.1-1.1 kubectl=1.31.1-1.1 && apt-mark hold kubelet kubectl
+apt-mark unhold kubelet kubectl && apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1 && apt-mark hold kubelet kubectl
 systemctl daemon-reload && systemctl restart kubelet
 kubectl uncordon controlplane
 
 # Worker Node (run drain/uncordon from controlplane, kubeadm/apt on worker)
 kubectl drain node01 --ignore-daemonsets --delete-emptydir-data
-ssh node01 "apt-mark unhold kubeadm kubelet kubectl && apt-get update && apt-get install -y kubeadm=1.31.1-1.1 kubelet=1.31.1-1.1 kubectl=1.31.1-1.1 && apt-mark hold kubeadm kubelet kubectl && kubeadm upgrade node && systemctl daemon-reload && systemctl restart kubelet"
+ssh node01 "sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list && apt-mark unhold kubeadm kubelet kubectl && apt-get update && apt-get install -y kubeadm=1.37.2-1.1 && kubeadm upgrade node && apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1 && apt-mark hold kubeadm kubelet kubectl && systemctl daemon-reload && systemctl restart kubelet"
 kubectl uncordon node01
 ```
 
 ---
 
-## 3. Domain 3: System Hardening (15%)
+## 3. Domain 3: System Hardening (10%)
 
 ### 3.1 Host Port Auditing, Service Removal & UFW Firewall
 
@@ -307,13 +310,13 @@ kubectl uncordon node01
 # Find open listening ports and the owning PID/binary
 ss -tulpn
 lsof -i :9090
-ps -fp <PID>
+ps -fp "$(lsof -t -i :9090)"
 
-# Stop, disable, and mask a rogue systemd service or purge its package
-systemctl stop <service-name>
-systemctl disable --now <service-name>
-systemctl mask <service-name>
-apt-get purge -y <package-name>
+# Stop, disable, and mask a rogue systemd service (example: vsftpd) or purge its package
+systemctl stop vsftpd
+systemctl disable --now vsftpd
+systemctl mask vsftpd
+apt-get purge -y vsftpd
 
 # UFW Host Firewall on Control Plane
 ufw default deny incoming
@@ -353,13 +356,13 @@ profile k8s-deny-write flags=(attach_disconnected,mediate_deleted) {
 }
 ```
 
-Applying AppArmor to a Pod (Kubernetes v1.30+ GA `securityContext` + legacy annotation):
+Applying AppArmor to a Pod (`securityContext.appArmorProfile`, GA since v1.30 — the annotation form is deprecated):
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
   name: apparmor-pod
-  # Legacy annotation (pre-v1.30 / exam backwards-compatibility):
+  # Deprecated annotation form (only recognise it when reading old manifests):
   # annotations:
   #   container.apparmor.security.beta.kubernetes.io/app: localhost/k8s-deny-write
 spec:
@@ -501,7 +504,7 @@ Re-encrypt all existing Secrets & verify in etcd:
 kubectl get secrets --all-namespaces -o json | kubectl replace -f -
 
 # Verify secret is encrypted in etcd (starts with k8s:enc:aescbc:v1:key1)
-ETCDCTL_API=3 etcdctl \
+etcdctl \
   --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
@@ -557,7 +560,7 @@ spec:
 ### 4.5 Pod-to-Pod mTLS with Istio (`PeerAuthentication`)
 
 ```yaml
-apiVersion: security.istio.io/v1beta1
+apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:
   name: default-strict-mtls
@@ -654,19 +657,23 @@ users:
 
 3. Add flags and volume mount to `/etc/kubernetes/manifests/kube-apiserver.yaml`:
 ```yaml
-      command:
-        - kube-apiserver
-        - --enable-admission-plugins=NodeRestriction,ImagePolicyWebhook
-        - --admission-control-config-file=/etc/kubernetes/epconfig/admission_configuration.yaml
-      volumeMounts:
-        - name: epconfig
-          mountPath: /etc/kubernetes/epconfig
-          readOnly: true
-  volumes:
+# Fields to add (all existing flags, mounts and volumes stay in place)
+spec:
+  containers:
+  - name: kube-apiserver
+    command:
+    - kube-apiserver
+    - --enable-admission-plugins=NodeRestriction,ImagePolicyWebhook
+    - --admission-control-config-file=/etc/kubernetes/epconfig/admission_configuration.yaml
+    volumeMounts:
     - name: epconfig
-      hostPath:
-        path: /etc/kubernetes/epconfig
-        type: DirectoryOrCreate
+      mountPath: /etc/kubernetes/epconfig
+      readOnly: true
+  volumes:
+  - name: epconfig
+    hostPath:
+      path: /etc/kubernetes/epconfig
+      type: DirectoryOrCreate
 ```
 
 ---
@@ -710,29 +717,33 @@ rules:
 
 2. `kube-apiserver.yaml` flags & mounts (BOTH policy file AND log output directory must be mounted!):
 ```yaml
-      command:
-        - kube-apiserver
-        - --audit-policy-file=/etc/kubernetes/audit/policy.yaml
-        - --audit-log-path=/var/log/kubernetes/audit/audit.log
-        - --audit-log-maxage=30
-        - --audit-log-maxbackup=10
-        - --audit-log-maxsize=100
-      volumeMounts:
-        - name: audit-policy
-          mountPath: /etc/kubernetes/audit/policy.yaml
-          readOnly: true
-        - name: audit-logs
-          mountPath: /var/log/kubernetes/audit
-          readOnly: false
-  volumes:
+# Fields to add (all existing flags, mounts and volumes stay in place)
+spec:
+  containers:
+  - name: kube-apiserver
+    command:
+    - kube-apiserver
+    - --audit-policy-file=/etc/kubernetes/audit/policy.yaml
+    - --audit-log-path=/var/log/kubernetes/audit/audit.log
+    - --audit-log-maxage=30
+    - --audit-log-maxbackup=10
+    - --audit-log-maxsize=100
+    volumeMounts:
     - name: audit-policy
-      hostPath:
-        path: /etc/kubernetes/audit/policy.yaml
-        type: File
+      mountPath: /etc/kubernetes/audit/policy.yaml
+      readOnly: true
     - name: audit-logs
-      hostPath:
-        path: /var/log/kubernetes/audit
-        type: DirectoryOrCreate
+      mountPath: /var/log/kubernetes/audit
+      readOnly: false
+  volumes:
+  - name: audit-policy
+    hostPath:
+      path: /etc/kubernetes/audit/policy.yaml
+      type: File
+  - name: audit-logs
+    hostPath:
+      path: /var/log/kubernetes/audit
+      type: DirectoryOrCreate
 ```
 
 ### 6.2 Falco Runtime Rules (`/etc/falco/falco_rules.local.yaml`)

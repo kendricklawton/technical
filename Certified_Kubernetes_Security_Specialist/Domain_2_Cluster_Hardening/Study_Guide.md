@@ -244,7 +244,7 @@ spec:
 
 ### 3.3 Bound ServiceAccount Token Volumes (`TokenRequest` API & `projected` Volumes)
 
-Historically (prior to Kubernetes v1.21), ServiceAccount tokens were stored in `Secret` objects in `etcd`, had **no expiration date** (valid forever!), and had no audience restriction.
+Historically, ServiceAccount tokens were stored in auto-generated `Secret` objects in `etcd`, had **no expiration date** (valid forever!), and had no audience restriction. Projected, time-bound tokens became the default mount in v1.22, v1.24 stopped auto-creating token Secrets, and v1.30 made the control plane label and then purge unused legacy token Secrets (`LegacyServiceAccountTokenCleanUp`).
 
 Modern Kubernetes uses the **`TokenRequest` API** to issue **time-bound, audience-bound, object-bound JWT tokens** mounted via a **`projected` volume**. Even when `automountServiceAccountToken: false` is set, you can explicitly mount a custom short-lived token at a custom path with a strict expiration (`expirationSeconds`) and target `audience`:
 
@@ -285,17 +285,17 @@ Key facts about `projected` `serviceAccountToken` volumes:
 
 ## 4. Upgrading Kubernetes Frequently to Patch CVEs (`kubeadm`)
 
-Security vulnerabilities (CVEs) in Kubernetes components are discovered regularly, and the Kubernetes community only maintains patch releases for the **three most recent minor versions** (e.g., `1.31`, `1.30`, `1.29`). Keeping clusters updated is an explicit CKS exam objective.
+Security vulnerabilities (CVEs) in Kubernetes components are discovered regularly, and the Kubernetes community only maintains patch releases for the **three most recent minor versions** (e.g., `1.37`, `1.36`, `1.35`). Keeping clusters updated is an explicit CKS exam objective.
 
 ### 4.1 Kubernetes Version Skew Policy & Upgrade Order
 
-1. **No Skipping Minor Versions**: You can only upgrade one minor version at a time (`v1.30.x` > `v1.31.x`, never `v1.29` > `v1.31` directly).
+1. **No Skipping Minor Versions**: You can only upgrade one minor version at a time (`v1.36.x` → `v1.37.x`, never `v1.35` → `v1.37` directly). On `pkgs.k8s.io` each minor has its own apt channel, so the repository line must be switched before every minor upgrade..
 2. **`kube-apiserver` First**: In a multi-node cluster, `kube-apiserver` must be upgraded first.
 3. **`kubelet` Version Skew**: `kubelet` may never be newer than `kube-apiserver`, and may be up to 3 minor versions older in recent Kubernetes releases (though during `kubeadm` upgrades, you upgrade `kubelet` right after the control plane on each node).
 
 ```mermaid
 flowchart LR
-    S1["1. Upgrade kubeadm<br>on Control Plane"] --> S2["2. kubeadm upgrade plan<br>& kubeadm upgrade apply v1.31.x"]
+    S1["1. Upgrade kubeadm<br>on Control Plane"] --> S2["2. kubeadm upgrade plan<br>& kubeadm upgrade apply v1.37.x"]
     S2 --> S3["3. Drain Control Plane<br>& Upgrade kubelet + kubectl<br>& Restart kubelet"]
     S3 --> S4["4. Drain Worker Node<br>(from Control Plane)"]
     S4 --> S5["5. On Worker: Upgrade kubeadm,<br>run 'kubeadm upgrade node',<br>upgrade kubelet + kubectl, restart"]
@@ -306,26 +306,29 @@ flowchart LR
 
 #### Part A: Upgrading the Control Plane Node (`controlplane`)
 ```bash
+# 0. Point the apt repository at the v1.37 channel (minor upgrades only; patch upgrades skip this)
+sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
+
 # 1. Find the exact package version available in the apt repository
 apt-get update
-apt-cache madison kubeadm | grep 1.31
+apt-cache madison kubeadm | grep 1.37
 
 # 2. Unhold, install, and re-hold kubeadm FIRST
 apt-mark unhold kubeadm
-apt-get install -y kubeadm=1.31.1-1.1
+apt-get install -y kubeadm=1.37.2-1.1
 apt-mark hold kubeadm
 
 # 3. Verify upgrade plan and apply control plane upgrade
 kubeadm version
 kubeadm upgrade plan
-kubeadm upgrade apply v1.31.1 -y
+kubeadm upgrade apply v1.37.2 -y
 
 # 4. Drain the control plane node (optional if no workloads run on it, but often required by exam tasks)
 kubectl drain controlplane --ignore-daemonsets
 
 # 5. Unhold, install, and re-hold kubelet and kubectl
 apt-mark unhold kubelet kubectl
-apt-get install -y kubelet=1.31.1-1.1 kubectl=1.31.1-1.1
+apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 apt-mark hold kubelet kubectl
 
 # 6. Reload systemd daemon, restart kubelet, and uncordon node
@@ -342,10 +345,11 @@ kubectl drain node01 --ignore-daemonsets --delete-emptydir-data
 # 2. SSH into node01
 ssh node01
 
-# 3. Upgrade kubeadm on node01
+# 3. Switch the apt channel and upgrade kubeadm on node01
+sed -i 's#/v1.36/deb/#/v1.37/deb/#' /etc/apt/sources.list.d/kubernetes.list
 apt-get update
 apt-mark unhold kubeadm
-apt-get install -y kubeadm=1.31.1-1.1
+apt-get install -y kubeadm=1.37.2-1.1
 apt-mark hold kubeadm
 
 # 4. Run 'kubeadm upgrade node' (NOT 'upgrade apply'!) to update local kubelet config
@@ -353,7 +357,7 @@ kubeadm upgrade node
 
 # 5. Upgrade kubelet and kubectl on node01
 apt-mark unhold kubelet kubectl
-apt-get install -y kubelet=1.31.1-1.1 kubectl=1.31.1-1.1
+apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 apt-mark hold kubelet kubectl
 
 # 6. Restart kubelet and exit SSH

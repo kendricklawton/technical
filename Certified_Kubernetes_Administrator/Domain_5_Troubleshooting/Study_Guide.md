@@ -51,7 +51,7 @@ sudo crictl config runtime-endpoint unix:///run/containerd/containerd.sock
 sudo crictl ps -a
 
 # Inspect logs of the crashed kube-apiserver or etcd container
-sudo crictl logs <API_SERVER_CONTAINER_ID>
+sudo crictl logs $(sudo crictl ps -a --name kube-apiserver -q | head -1)
 ```
 
 ### 2.3 Step 3: Inspect Static Pod Manifests (`/etc/kubernetes/manifests/`)
@@ -94,7 +94,7 @@ When `kubectl get nodes` outputs `STATUS: NotReady`:
 
 ```bash
 # 1. Describe the failing node to identify condition flags
-kubectl describe node <node-name>
+kubectl describe node cka-worker1
 ```
 
 Look at the `Conditions` section:
@@ -174,10 +174,10 @@ kubectl get pods -A -o wide
 Inject an interactive troubleshooting container into an existing Pod with access to shared process and network namespaces:
 
 ```bash
-# Attach an ephemeral container to a running pod
-kubectl debug -it <pod-name> \
+# Attach an ephemeral container to running pod "payment-api" and share the PID namespace of its "app" container
+kubectl debug -it payment-api \
     --image=nicolaka/netshoot:latest \
-    --target=<container-name>
+    --target=app
 ```
 
 ### 5.2 Debugging a Crashed Pod by Copying Manifest
@@ -185,11 +185,12 @@ kubectl debug -it <pod-name> \
 If a Pod crashes immediately on startup and `kubectl exec` cannot attach:
 
 ```bash
-# Copy the crashed pod, override entrypoint to a sleeping shell, and attach
-kubectl debug <pod-name> -it \
-    --copy-to=debug-pod \
+# Copy the crashed pod "payment-api", replace the "app" container's command with a shell, and attach
+# (kubectl debug has no --entrypoint flag: the new command goes after --)
+kubectl debug payment-api -it \
+    --copy-to=payment-api-debug \
     --container=app \
-    --entrypoint=/bin/sh
+    -- /bin/sh
 ```
 
 ### 5.3 Debugging a Broken Node with Host Chroot
@@ -198,7 +199,7 @@ If SSH access to a worker node is unavailable:
 
 ```bash
 # Launch a privileged pod on the broken node and chroot to the host filesystem
-kubectl debug node/<node-name> -it --image=busybox:1.36
+kubectl debug node/cka-worker1 -it --image=busybox:1.36 --profile=sysadmin
 
 # Inside the debug shell:
 chroot /host
@@ -222,11 +223,11 @@ When a Service is running and has a ClusterIP, but requests time out:
 
 ```bash
 # 1. Check if the Service has registered backend endpoints
-kubectl get endpoints <service-name>
-kubectl get endpointslices -l kubernetes.io/service-name=<service-name>
+kubectl get endpointslices -l kubernetes.io/service-name=checkout-svc
+kubectl get endpoints checkout-svc        # legacy API: still served, but deprecated since v1.33
 
-# 2. If ENDPOINTS is <none>, inspect the Service selector
-kubectl describe svc <service-name> | grep Selector
+# 2. If no endpoints are listed, inspect the Service selector
+kubectl describe svc checkout-svc | grep Selector
 
 # 3. Compare with actual Pod labels
 kubectl get pods --show-labels

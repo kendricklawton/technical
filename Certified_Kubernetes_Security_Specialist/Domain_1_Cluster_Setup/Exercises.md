@@ -300,9 +300,9 @@ kubectl -n secops describe ingress vault-ingress
 ## Lab 5: Verifying Kubernetes Platform Binaries via `sha512sum`
 
 ### Scenario
-A security alert indicates that one or more Kubernetes binaries staged in `/opt/candidate/k8s-v1.31.0/` (`kubectl`, `kubeadm`, `kubelet`, `kube-apiserver`) may have been tampered with before node provisioning.
-1. Compare the SHA-512 checksum of each binary in `/opt/candidate/k8s-v1.31.0/` against the official reference file `/opt/candidate/official-sha512.txt`.
-2. Write the names of any modified/corrupted binaries (one per line, filename only) to `/opt/candidate/tampered-binaries.txt` and delete the tampered binary files from `/opt/candidate/k8s-v1.31.0/`.
+A security alert indicates that one or more Kubernetes binaries staged in `/opt/candidate/k8s-v1.37.2/` (`kubectl`, `kubeadm`, `kubelet`, `kube-apiserver`) may have been tampered with before node provisioning.
+1. Compare the SHA-512 checksum of each binary in `/opt/candidate/k8s-v1.37.2/` against the official reference file `/opt/candidate/official-sha512.txt`.
+2. Write the names of any modified/corrupted binaries (one per line, filename only) to `/opt/candidate/tampered-binaries.txt` and delete the tampered binary files from `/opt/candidate/k8s-v1.37.2/`.
 
 ### Step-by-Step Solution
 
@@ -310,11 +310,11 @@ A security alert indicates that one or more Kubernetes binaries staged in `/opt/
 # 1. View the official reference SHA-512 hashes
 cat /opt/candidate/official-sha512.txt
 
-# 2. Compute actual SHA-512 hashes of all binaries in /opt/candidate/k8s-v1.31.0/
-sha512sum /opt/candidate/k8s-v1.31.0/*
+# 2. Compute actual SHA-512 hashes of all binaries in /opt/candidate/k8s-v1.37.2/
+sha512sum /opt/candidate/k8s-v1.37.2/*
 
 # 3. Run automated verification if official-sha512.txt is in standard sha512sum format
-cd /opt/candidate/k8s-v1.31.0/
+cd /opt/candidate/k8s-v1.37.2/
 sha512sum --check /opt/candidate/official-sha512.txt
 
 # 4. Suppose 'kubelet' and 'kubeadm' report FAILED:
@@ -324,7 +324,7 @@ kubelet
 EOF
 
 # 5. Remove the tampered binaries
-rm -f /opt/candidate/k8s-v1.31.0/kubeadm /opt/candidate/k8s-v1.31.0/kubelet
+rm -f /opt/candidate/k8s-v1.37.2/kubeadm /opt/candidate/k8s-v1.37.2/kubelet
 ```
 
 ---

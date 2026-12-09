@@ -43,7 +43,7 @@ from typing import Dict
 
 REGION = "us-east-1"
 ACCOUNT_ID = boto3.client("sts").get_caller_identity()["Account"]
-FOUNDATION_MODEL = "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+FOUNDATION_MODEL = "us.anthropic.claude-sonnet-4-6"
 AGENT_ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/BedrockMultiAgentExecutionRole"
 
 bedrock_agent = boto3.client("bedrock-agent", region_name=REGION)
@@ -577,7 +577,7 @@ class BedrockMCPStreamOrchestrator:
     Bridges any MCP Server into Amazon Bedrock's `ConverseStream` API,
     reassembling streamed toolUse JSON deltas and handling multi-tool turns.
     """
-    def __init__(self, mcp_server: EnterpriseMCPServer, model_id: str = "us.anthropic.claude-3-5-sonnet-20241022-v2:0") -> None:
+    def __init__(self, mcp_server: EnterpriseMCPServer, model_id: str = "us.anthropic.claude-sonnet-4-6") -> None:
         self.mcp = mcp_server
         self.model_id = model_id
         self.bedrock = boto3.client("bedrock-runtime", region_name="us-east-1")
@@ -700,11 +700,11 @@ if __name__ == "__main__":
 A Tier-1 customer service application requires sub-second Time-To-First-Token (TTFT) and 99.99% availability even during regional capacity brownouts. We engineer a Python client combining:
 1. **`botocore.config.Config(retries={'mode': 'adaptive'})`** for client-side token-bucket rate limiting.
 2. **Stateful Circuit Breaker (`CLOSED` $\rightarrow$ `OPEN` $\rightarrow$ `HALF_OPEN`)** tracking rolling failure counts and TTFT SLA breaches.
-3. **3-Tier Failover Chain**: Primary Cross-Region Inference Profile (`us.anthropic.claude-3-5-sonnet-20241022-v2:0` in `us-east-1`) $\rightarrow$ Secondary Region (`us-west-2` Cross-Region Profile) $\rightarrow$ Fallback Model (`us.amazon.nova-pro-v1:0`).
+3. **3-Tier Failover Chain**: Primary Cross-Region Inference Profile (`us.anthropic.claude-sonnet-4-6` in `us-east-1`) $\rightarrow$ Secondary Region (`us-west-2` Cross-Region Profile) $\rightarrow$ Fallback Model (`us.amazon.nova-pro-v1:0`).
 
 ```mermaid
 flowchart LR
-    Req["Incoming Chat Request"] --> CB1{"Primary Circuit State? (us-east-1 Claude 3.5 Sonnet)"}
+    Req["Incoming Chat Request"] --> CB1{"Primary Circuit State? (us-east-1 Claude Sonnet 4.6)"}
     CB1 -->|"CLOSED / HALF_OPEN"| Call1["Invoke Primary CRIS Profile (Adaptive Retry)"]
     Call1 -->|"Success"| Out["Stream Response to Client"]
     Call1 -->|"Throttled / 5xx / TTFT Breach"| Trip1["Increment Failures -> Trip OPEN"]
@@ -771,8 +771,8 @@ class CircuitBreaker:
 class ResilientBedrockStreamRouter:
     def __init__(self, targets: Optional[List[EndpointTarget]] = None) -> None:
         self.targets = targets or [
-            EndpointTarget("primary-claude-east", "us-east-1", "us.anthropic.claude-3-5-sonnet-20241022-v2:0"),
-            EndpointTarget("secondary-claude-west", "us-west-2", "us.anthropic.claude-3-5-sonnet-20241022-v2:0"),
+            EndpointTarget("primary-claude-east", "us-east-1", "us.anthropic.claude-sonnet-4-6"),
+            EndpointTarget("secondary-claude-west", "us-west-2", "us.anthropic.claude-sonnet-4-6"),
             EndpointTarget("tertiary-nova-pro", "us-east-1", "us.amazon.nova-pro-v1:0"),
         ]
         self.circuits: Dict[str, CircuitBreaker] = {t.name: CircuitBreaker() for t in self.targets}
@@ -873,7 +873,7 @@ STEP_FUNCTIONS_ASL = {
                         "Type": "Task",
                         "Resource": "arn:aws:states:::bedrock:invokeModel",
                         "Parameters": {
-                            "ModelId": "anthropic.claude-3-5-sonnet-20241022-v2:0",
+                            "ModelId": "anthropic.claude-sonnet-4-6",
                             "ContentType": "application/json",
                             "Accept": "application/json",
                             "Body": {
@@ -966,7 +966,7 @@ def submit_bedrock_batch_inference_job(
     response = bedrock_control.create_model_invocation_job(
         jobName=job_name,
         roleArn=role_arn,
-        modelId="anthropic.claude-3-5-haiku-20241022-v1:0",
+        modelId="anthropic.claude-haiku-4-5-20251001-v1:0",
         inputDataConfig={
             "s3InputDataConfig": {
                 "s3InputFormat": "JSONL",

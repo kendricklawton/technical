@@ -1,6 +1,6 @@
 # Certified Kubernetes Security Specialist (CKS) — Complete Study & Lab Workspace
 
-Welcome to the comprehensive study, lab, and practice exam repository for the **CNCF Certified Kubernetes Security Specialist (CKS)** certification. This workspace is aligned with the latest Linux Foundation / CNCF CKS curriculum and Kubernetes v1.30–v1.31+ security features, providing production-grade security architecture guides, hands-on labs, scenario quizzes, and full 16-task performance-based mock exams tailored for **DigitalOcean Ubuntu Droplets (`doctl` + `kubeadm` over DO VPC `eth1`)**.
+Welcome to the comprehensive study, lab, and practice exam repository for the **CNCF Certified Kubernetes Security Specialist (CKS)** certification. This workspace is aligned with the latest Linux Foundation / CNCF CKS curriculum and the Kubernetes v1.37 exam environment, providing production-grade security architecture guides, hands-on labs, scenario quizzes, and full 16-task performance-based mock exams tailored for **DigitalOcean Ubuntu Droplets (`doctl` + `kubeadm` over DO VPC `eth1`)**.
 
 ---
 
@@ -14,9 +14,9 @@ Welcome to the comprehensive study, lab, and practice exam repository for the **
 | **Number of Tasks** | 15–20 performance-based tasks |
 | **Duration** | 120 minutes (2 hours) |
 | **Passing Score** | **67%** (670 / 1000) |
-| **Kubernetes Version** | Kubernetes v1.31 (runs on Ubuntu LTS nodes with `containerd`) |
+| **Kubernetes Version** | Kubernetes v1.37 (Ubuntu LTS nodes with containerd 2.x; the exam follows the current minor release) |
 | **Lab Infrastructure** | **DigitalOcean Droplets** (`Ubuntu 24.04 LTS`, `s-2vcpu-4gb`, DO VPC `eth1`, AppArmor, gVisor `runsc`, Falco `modern_ebpf`, Cilium + Tetragon) — see **[DigitalOcean Droplet Security Lab Guide](DigitalOcean_Droplet_Lab_Guide.md)** |
-| **Allowed Resources** | Official Kubernetes Documentation (`kubernetes.io/docs`, `kubernetes.io/blog`), Falco Docs (`falco.org/docs`), AppArmor Documentation, Trivy / Bom docs (1 browser tab) |
+| **Allowed Resources** | `kubernetes.io/docs`, `kubernetes.io/blog`, `falco.org/docs`, `etcd.io/docs`, `kubernetes-sigs.github.io/bom/cli-reference/`, `kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/`, `docs.cilium.io`, `istio.io/latest/docs/` (Trivy and AppArmor docs are **not** on the list — memorise their core commands) |
 
 ---
 

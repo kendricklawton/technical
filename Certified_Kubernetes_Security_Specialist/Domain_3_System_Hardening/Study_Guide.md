@@ -282,7 +282,7 @@ profile k8s-nginx-restricted flags=(attach_disconnected,mediate_deleted) {
 
 In **Kubernetes v1.30+**, AppArmor graduated to General Availability (GA) as a native field inside `securityContext.appArmorProfile` (at either the Pod level `spec.securityContext` or Container level `spec.containers[*].securityContext`).
 
-#### Modern Syntax (Kubernetes v1.30+ / v1.31 Preferred on CKS)
+#### Modern Syntax (Kubernetes v1.30+ — Use This on the v1.37 Exam)
 ```yaml
 apiVersion: v1
 kind: Pod
@@ -299,7 +299,7 @@ spec:
       image: nginx:1.27-alpine
 ```
 
-#### Legacy Annotation Syntax (Pre-v1.30 — Know Both in Case a Question Explicitly Requests the Annotation!)
+#### Deprecated Annotation Syntax (Pre-v1.30 Manifests — Recognise It When Auditing Old YAML)
 ```yaml
 apiVersion: v1
 kind: Pod

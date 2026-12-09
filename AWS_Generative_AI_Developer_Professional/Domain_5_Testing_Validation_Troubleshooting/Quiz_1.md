@@ -3,13 +3,13 @@
 ---
 
 ### Question 1
-A healthcare analytics company is migrating its clinical discharge summarization pipeline from `anthropic.claude-3-sonnet-20240229-v1:0` to `amazon.nova-pro-v1:0` to reduce inference latency and cost. During automated pre-production testing on a 400-sample golden dataset using Amazon Bedrock Evaluations, the team runs programmatic `Builtin.ROUGE` (`ROUGE-L`) and `Builtin.BERTScore` evaluations. Both models achieve a `ROUGE-L` score of `0.84` and a `BERTScore` of `0.91`. However, during spot checks, clinical reviewers discover that 7% of the candidate summaries invert medication instructions (for example, generating `"continue Metformin 500mg"` when the discharge note states `"discontinue Metformin 500mg due to renal impairment"`), which barely changes the n-gram overlap score.
+A healthcare analytics company is migrating its clinical discharge summarization pipeline from `anthropic.claude-sonnet-4-5-20250929-v1:0` (deprecated) to `amazon.nova-pro-v1:0` to reduce inference latency and cost. During automated pre-production testing on a 400-sample golden dataset using Amazon Bedrock Evaluations, the team runs programmatic `Builtin.ROUGE` (`ROUGE-L`) and `Builtin.BERTScore` evaluations. Both models achieve a `ROUGE-L` score of `0.84` and a `BERTScore` of `0.91`. However, during spot checks, clinical reviewers discover that 7% of the candidate summaries invert medication instructions (for example, generating `"continue Metformin 500mg"` when the discharge note states `"discontinue Metformin 500mg due to renal impairment"`), which barely changes the n-gram overlap score.
 
 Which evaluation architecture should the GenAI developer implement to catch these factual contradictions automatically in the CI/CD pipeline before promoting the model migration?
 
 - **A.** Switch the automatic programmatic evaluation metric from `Builtin.ROUGE` to `Builtin.BLEU` and `Builtin.ExactMatch` while increasing the golden dataset size from 400 prompts to 1,000 prompts in Amazon S3.
 - **B.** Configure an Amazon Bedrock Model Evaluation job using `Builtin.Robustness` and `Builtin.Toxicity` so the evaluation framework automatically perturbs medication names and flags unsafe clinical strings.
-- **C.** Configure an Amazon Bedrock Model Evaluation job using LLM-as-a-Judge (`anthropic.claude-3-5-sonnet-20241022-v2:0`) with `Builtin.Faithfulness` and `Builtin.Correctness`, plus a Custom LLM-as-a-Judge metric (`customMetricConfig`) containing explicit instructions to penalize medication negation or dosage inversions with a score of `0.0`.
+- **C.** Configure an Amazon Bedrock Model Evaluation job using LLM-as-a-Judge (`anthropic.claude-sonnet-4-6`) with `Builtin.Faithfulness` and `Builtin.Correctness`, plus a Custom LLM-as-a-Judge metric (`customMetricConfig`) containing explicit instructions to penalize medication negation or dosage inversions with a score of `0.0`.
 - **D.** Use `amazon.nova-pro-v1:0` as both the generator model and the LLM-as-a-Judge evaluator model with `Builtin.Completeness` to eliminate cross-model tokenization discrepancies during scoring.
 
 <details>
@@ -18,7 +18,7 @@ Which evaluation architecture should the GenAI developer implement to catch thes
 **Correct Answer: C**
 
 **Explanation:**
-Lexical overlap metrics (`ROUGE`, `BLEU`) and embedding similarity metrics (`BERTScore`) are notoriously insensitive to single-token negations (`"continue"` vs `"discontinue"`) because 95%+ of the surrounding tokens remain identical. Using **Amazon Bedrock Model Evaluation with an independent, high-reasoning LLM-as-a-Judge** (`Claude 3.5 Sonnet`) configured with `Builtin.Faithfulness` (entailment against source context), `Builtin.Correctness` (comparison against `referenceResponse`), and a **Custom LLM-as-a-Judge Metric** specifically instructing the judge to verify medication directives and dosage polarity deterministically catches clinical inversions.
+Lexical overlap metrics (`ROUGE`, `BLEU`) and embedding similarity metrics (`BERTScore`) are notoriously insensitive to single-token negations (`"continue"` vs `"discontinue"`) because 95%+ of the surrounding tokens remain identical. Using **Amazon Bedrock Model Evaluation with an independent, high-reasoning LLM-as-a-Judge** (`Claude Sonnet 4.6`) configured with `Builtin.Faithfulness` (entailment against source context), `Builtin.Correctness` (comparison against `referenceResponse`), and a **Custom LLM-as-a-Judge Metric** specifically instructing the judge to verify medication directives and dosage polarity deterministically catches clinical inversions.
 
 **Distractor Analysis:**
 - **Why A is incorrect:** `Builtin.BLEU` is a precision-oriented n-gram overlap metric that suffers from the exact same negation blindness as `ROUGE`, and `Builtin.ExactMatch` fails on any valid abstractive summary that paraphrases a sentence.
@@ -146,13 +146,13 @@ Amazon Bedrock Knowledge Base Evaluations supports two distinct sub-tasks: **`RE
 ---
 
 ### Question 6
-A principal AI engineer is designing an offline benchmark to select a new primary foundation model for an insurance claims adjudication assistant. The three candidate generator models are `anthropic.claude-3-5-sonnet-20241022-v2:0`, `meta.llama3-1-70b-instruct-v1:0`, and `amazon.nova-pro-v1:0`. In an initial trial, the team configured `anthropic.claude-3-5-sonnet-20241022-v2:0` as the sole Judge LLM in Amazon Bedrock Evaluations. The results showed Claude 3.5 Sonnet scoring its own responses 14% higher on `Builtin.Helpfulness` and stylistic coherence than human claim adjusters scored the exact same responses.
+A principal AI engineer is designing an offline benchmark to select a new primary foundation model for an insurance claims adjudication assistant. The three candidate generator models are `anthropic.claude-sonnet-4-6`, `meta.llama3-1-70b-instruct-v1:0`, and `amazon.nova-pro-v1:0`. In an initial trial, the team configured `anthropic.claude-sonnet-4-6` as the sole Judge LLM in Amazon Bedrock Evaluations. The results showed Claude Sonnet 4.6 scoring its own responses 14% higher on `Builtin.Helpfulness` and stylistic coherence than human claim adjusters scored the exact same responses.
 
 Which evaluation methodology eliminates this evaluation bias while maintaining automated scalability for future regression runs?
 
 - **A.** Replace LLM-as-a-Judge entirely with `Builtin.ExactMatch` and `Builtin.Accuracy` across the 2-page narrative claim justification letters.
 - **B.** Increase the Judge model's `temperature` from `0.0` to `0.9` during the evaluation job so that its scoring distribution becomes randomized and unbiased across all three candidate models.
-- **C.** Use a heterogeneous jury of Judge FMs from distinct model families (for example, pairing `mistral.mistral-large-2407-v1:0` and `anthropic.claude-3-5-sonnet-20241022-v2:0`), strip model-identifying metadata, calibrate the Custom Judge Rubric against a 100-sample human adjuster benchmark generated via SageMaker Ground Truth until inter-annotator agreement ($\kappa \ge 0.80$) is achieved, and anchor grading on objective factual criteria rather than open-ended style.
+- **C.** Use a heterogeneous jury of Judge FMs from distinct model families (for example, pairing `mistral.mistral-large-2407-v1:0` and `anthropic.claude-sonnet-4-6`), strip model-identifying metadata, calibrate the Custom Judge Rubric against a 100-sample human adjuster benchmark generated via SageMaker Ground Truth until inter-annotator agreement ($\kappa \ge 0.80$) is achieved, and anchor grading on objective factual criteria rather than open-ended style.
 - **D.** Configure each candidate model to act as its own Judge LLM across three separate `CreateEvaluationJob` runs and compare the resulting average scores directly.
 
 <details>
@@ -312,21 +312,23 @@ In multi-turn conversational AI applications, stateless per-request random routi
 ### Question 12
 An enterprise team is running an Amazon Bedrock Knowledge Base evaluation job (`RagEvaluation`) to benchmark a new HR policy assistant. When calling `CreateEvaluationJob`, the API returns a `ValidationException` stating that the dataset metric configuration is invalid for the selected evaluation task. Upon inspecting the Python script, the developer finds the following configuration block:
 
-```python
-"datasetMetricConfigs": [
+```json
+{
+  "datasetMetricConfigs": [
     {
-        "taskType": "Summarization",
-        "dataset": {
-            "name": "HRPolicyQADataset",
-            "datasetLocation": {"s3Uri": "s3://hr-eval-bucket/qa_dataset.jsonl"}
-        },
-        "metricNames": [
-            "Builtin.ContextRelevance",
-            "Builtin.ContextCoverage",
-            "Builtin.Faithfulness"
-        ]
+      "taskType": "Summarization",
+      "dataset": {
+        "name": "HRPolicyQADataset",
+        "datasetLocation": {"s3Uri": "s3://hr-eval-bucket/qa_dataset.jsonl"}
+      },
+      "metricNames": [
+        "Builtin.ContextRelevance",
+        "Builtin.ContextCoverage",
+        "Builtin.Faithfulness"
+      ]
     }
-]
+  ]
+}
 ```
 
 Why did `CreateEvaluationJob` reject this configuration, and how should it be corrected?

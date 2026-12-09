@@ -2,28 +2,26 @@
 
 **Time Limit:** 120 Minutes  
 **Passing Score:** 70% (Score Target: $\ge 80\%$)  
-**Topology:** Kubernetes v1.31+, Argo CD, Argo Rollouts, Crossplane, Kyverno, ESO, OpenTelemetry, KEDA, Gateway API, Cilium  
+**Topology:** Kubernetes v1.37, Argo CD 3.x, Argo Rollouts, Flux, Crossplane v2 (namespaced XRs), Kyverno 1.20 (`policies.kyverno.io/v1`), ESO (`external-secrets.io/v1`), OpenTelemetry Operator, KEDA, Gateway API, Cilium  
 **Format:** 15 Real-World Hands-On Platform Engineering Tasks with Full Solution Manifests & Verification Commands
 
 ---
 
 ### Task 1: Crossplane XRD with Status Field Subresource & Conditions (Weight: 8%)
-**Scenario:** Build an XRD for self-service Redis clusters that exposes status fields (`status.endpoint`, `status.port`, `status.ready`) and verifies condition evaluation.
+**Scenario:** Build a namespaced (Crossplane v2) XRD for self-service Redis clusters that exposes status fields (`status.endpoint`, `status.port`) for Composition `ToCompositeFieldPath` patches, and verify readiness through the XR's built-in `Ready`/`Synced` conditions.
 
 **Solution:**
 ```yaml
-apiVersion: apiextensions.crossplane.io/v1
+apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: xredisclusters.cache.platform.io
 spec:
+  scope: Namespaced          # v2 default: developers create the XR itself in their namespace (no Claim)
   group: cache.platform.io
   names:
     kind: XRedisCluster
     plural: xredisclusters
-  claimNames:
-    kind: RedisCluster
-    plural: redisclusters
   versions:
     - name: v1alpha1
       served: true
@@ -38,6 +36,7 @@ spec:
               properties:
                 nodeCount:
                   type: integer
+                  minimum: 1
                 memoryMB:
                   type: integer
             status:
@@ -47,6 +46,13 @@ spec:
                   type: string
                 port:
                   type: integer
+```
+**Verification:**
+```bash
+kubectl get xrd xredisclusters.cache.platform.io              # ESTABLISHED=True
+kubectl get xrediscluster -n team-cache                       # SYNCED / READY columns come from the XR conditions
+kubectl wait --for=condition=Ready xrediscluster/sessions -n team-cache --timeout=15m
+kubectl get xrediscluster sessions -n team-cache -o jsonpath='{.status.endpoint}:{.status.port}{"\n"}'
 ```
 
 ---
@@ -165,26 +171,38 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
 metadata:
   name: sync-ca-bundle
 spec:
-  rules:
-    - name: sync-bundle
-      match:
-        any:
-          - resources:
-              kinds: [Namespace]
-      generate:
-        apiVersion: v1
-        kind: ConfigMap
-        name: corporate-ca-bundle
-        namespace: "{{request.object.metadata.name}}"
-        synchronize: true
-        clone:
-          namespace: default
-          name: corporate-ca-bundle
+  evaluation:
+    synchronize:
+      enabled: true      # Kyverno reverts edits to, and re-creates deletions of, the generated copies
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [namespaces]
+  variables:
+    - name: targetNs
+      expression: "object.metadata.name"
+    - name: caBundle
+      expression: 'resource.Get("v1", "configmaps", "default", "corporate-ca-bundle")'
+  generate:
+    - expression: generator.Apply(variables.targetNs, [variables.caBundle])
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:background-controller:configmaps
+  labels:
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, update, patch, delete, get, list, watch]
 ```
 
 ---
@@ -282,7 +300,7 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: merged-secret
@@ -369,24 +387,37 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
 metadata:
   name: mutate-privilege-escalation
 spec:
-  rules:
-    - name: set-allow-privilege-escalation-false
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-      mutate:
-        patchStrategicMerge:
-          spec:
-            containers:
-              - (name): "*"
-                securityContext:
-                  +(allowPrivilegeEscalation): false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kyverno]
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        # orValue(false) only fills the field when the developer omitted it
+        expression: >-
+          Object{
+            spec: Object.spec{
+              containers: object.spec.containers.map(c, Object.spec.containers{
+                name: c.name,
+                securityContext: Object.spec.containers.securityContext{
+                  allowPrivilegeEscalation: c.?securityContext.?allowPrivilegeEscalation.orValue(false)
+                }
+              })
+            }
+          }
 ```
 
 ---

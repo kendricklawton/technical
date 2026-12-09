@@ -18,10 +18,10 @@ Map the blueprint in each exam to equivalent boxes, then attempt the set under e
 
 ## Exam Rules to Rehearse (match the real thing)
 
-- **Scoring:** 70/100 to pass. AD set = 40 (with partial credit for foothold/lateral steps); each standalone = 10 (`local.txt`) + 10 (`proof.txt`).
+- **Scoring:** 100 raw points — AD set 40 (10 + 10 + 20 per machine, starting from provided domain credentials) and three standalones at 10 (`local.txt`) + 10 (`proof.txt`). Exams from 1 Dec 2026 report a **scaled score (100–500, pass = 400)**, and the raw points that equal 400 vary with the exam set. Self-mark these practice sets against **70 raw points as a rough target**, and aim higher for margin.
 - **Time:** 23h45m hacking + 24h to submit the report. Practise *both* halves — the report is where unprepared candidates fail.
 - **Tool restrictions:** no `sqlmap`/autopwn/automated vuln scanners; Metasploit `exploit/post/meterpreter` on **one** machine only; `msfvenom` and `multi/handler` unlimited. Rehearse within these limits so exam day holds no surprises.
-- **Proof hygiene:** screenshot each `local.txt`/`proof.txt` with `ipconfig`/`ip a` and `whoami`/`id` in frame. Lost proof = lost points.
+- **Proof hygiene:** read each `local.txt`/`proof.txt` with `type`/`cat` from an interactive shell (web shells do not count) and screenshot it with `ipconfig`/`ip a` in frame. Lost proof = lost points.
 
 ---
 

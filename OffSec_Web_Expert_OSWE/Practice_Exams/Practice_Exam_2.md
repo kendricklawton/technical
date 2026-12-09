@@ -64,14 +64,14 @@ const profile = serialize.unserialize(req.cookies.profile); // BUG: IIFE payload
 
 **Q1.** Why does App A's `if ($calc == $row['token_hash'])` enable an admin bypass?
 
-- A. Loose `==` treats two `0e`-prefixed hashes as `0 == 0`, so a magic-hash token authenticates.
-- B. MD5 is reversible, so the token is recovered from the hash.
+- A. MD5 is reversible, so the token is recovered from the hash.
+- B. Loose `==` treats two `0e`-prefixed hashes as `0 == 0`, so a magic-hash token authenticates.
 - C. `$_POST` is always an array, so the compare is skipped.
 - D. Sessions cannot store roles, so everyone is admin.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Loose comparison and a `0e...` stored hash make a magic-hash input compare equal. Not MD5 reversal (B), not an array quirk here (C), and sessions do store roles (D).
+**B.** Loose comparison and a `0e...` stored hash make a magic-hash input compare equal. Not MD5 reversal (A), not an array quirk here (C), and sessions do store roles (D).
 </details>
 
 ---
@@ -92,28 +92,28 @@ const profile = serialize.unserialize(req.cookies.profile); // BUG: IIFE payload
 
 **Q3.** The POP chain in App A relies on which magic method?
 
-- A. `Cache::__destruct`, which performs a controllable file write.
+- A. `Cache::__invoke`, run on object creation.
 - B. `Cache::__construct`, called by phar on load.
 - C. `Cache::__toString`, triggered by `file_exists`.
-- D. `Cache::__invoke`, run on object creation.
+- D. `Cache::__destruct`, which performs a controllable file write.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `__destruct` writes `d` to `f`; craft those properties to drop a webshell. `__construct` is not invoked by deserialization (B); `file_exists` does not stringify the object (C); `__invoke` is for calling objects as functions (D).
+**D.** `__destruct` writes `d` to `f`; craft those properties to drop a webshell. `__construct` is not invoked by deserialization (B); `file_exists` does not stringify the object (C); `__invoke` is for calling objects as functions (A).
 </details>
 
 ---
 
 **Q4.** App B's login bypass uses which payload?
 
-- A. `{"user":"admin","pass":{"$ne":null}}`
-- B. `{"user":"admin","pass":"' OR 1=1--"}`
+- A. `{"user":"admin","pass":"' OR 1=1--"}`
+- B. `{"user":"admin","pass":{"$ne":null}}`
 - C. `{"user":"admin","pass":"0e123"}`
 - D. `user=admin&pass[]=x`
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `{"$ne":null}` matches admin's non-null password via operator injection in Mongo. SQL syntax (B) is wrong engine; magic hash (C) is PHP-specific; the array form (D) is a PHP `strcmp` trick, not this Mongo query.
+**B.** `{"$ne":null}` matches admin's non-null password via operator injection in Mongo. SQL syntax (A) is wrong engine; magic hash (C) is PHP-specific; the array form (D) is a PHP `strcmp` trick, not this Mongo query.
 </details>
 
 ---
@@ -148,84 +148,84 @@ const profile = serialize.unserialize(req.cookies.profile); // BUG: IIFE payload
 
 **Q7.** For App A's exploit, how do you build the phar polyglot in a single-command script?
 
-- A. Generate the JPEG+PHAR (serialised Cache metadata) within the script, upload it, then trigger via `phar://`.
-- B. Ask the operator to craft the polyglot in a GUI tool and upload manually.
+- A. Ask the operator to craft the polyglot in a GUI tool and upload manually.
+- B. Generate the JPEG+PHAR (serialised Cache metadata) within the script, upload it, then trigger via `phar://`.
 - C. Use a random file and hope phar parses it.
 - D. Use sqlmap to produce the phar.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The script builds the polyglot (e.g. via `php -r` or a known template), uploads it, and references it through the sink. Manual GUI steps (B) and randomness (C) break automation; sqlmap (D) is unrelated.
+**B.** The script builds the polyglot (e.g. via `php -r` or a known template), uploads it, and references it through the sink. Manual GUI steps (A) and randomness (C) break automation; sqlmap (D) is unrelated.
 </details>
 
 ---
 
 **Q8.** Which debugger fits each app for sink confirmation?
 
-- A. Xdebug for the PHP app; `node --inspect` for the Node app.
+- A. No debugger; both must be done statically.
 - B. dnSpy for both.
 - C. JDWP for both.
-- D. No debugger; both must be done statically.
+- D. Xdebug for the PHP app; `node --inspect` for the Node app.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Xdebug (PHP) and the Node inspector (Node) let you breakpoint the sinks. dnSpy (B) is .NET; JDWP (C) is Java; debugging is encouraged (D is false).
+**D.** Xdebug (PHP) and the Node inspector (Node) let you breakpoint the sinks. dnSpy (B) is .NET; JDWP (C) is Java; debugging is encouraged (A is false).
 </details>
 
 ---
 
 **Q9.** App B rejects your cookie with a parse error. Most likely fix?
 
-- A. Ensure the serialized string matches node-serialize's exact format and encoding before sending.
+- A. Send the payload as a URL query instead of a cookie.
 - B. Switch to a Java ysoserial payload.
-- C. Send the payload as a URL query instead of a cookie.
+- C. Ensure the serialized string matches node-serialize's exact format and encoding before sending.
 - D. Conclude the sink is unreachable and stop.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The payload must conform to node-serialize's format/encoding (often URL-encoded JSON with the `_$$ND_FUNC$$_` marker). A Java payload (B) is wrong runtime; the sink reads the cookie specifically (C); the sink is reachable (D).
+**C.** The payload must conform to node-serialize's format/encoding (often URL-encoded JSON with the `_$$ND_FUNC$$_` marker). A Java payload (B) is wrong runtime; the sink reads the cookie specifically (A); the sink is reachable (D).
 </details>
 
 ---
 
 **Q10.** Which remediation set addresses both apps?
 
-- A. Strict comparison in PHP + avoid phar-triggering calls on user paths; schema-validate Node input + drop function-capable deserialisers.
+- A. Rename the `Cache` class and the profile cookie.
 - B. Base64-encode cookies and tokens everywhere.
 - C. Add CAPTCHAs to both login forms.
-- D. Rename the `Cache` class and the profile cookie.
+- D. Strict comparison in PHP + avoid phar-triggering calls on user paths; schema-validate Node input + drop function-capable deserialisers.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Each flaw gets its real fix: `===`/`hash_equals` and no phar triggers (PHP), typed/validated input and safe deserialisation (Node). Encoding (B), CAPTCHAs (C), and renaming (D) do not fix the root causes.
+**D.** Each flaw gets its real fix: `===`/`hash_equals` and no phar triggers (PHP), typed/validated input and safe deserialisation (Node). Encoding (B), CAPTCHAs (C), and renaming (A) do not fix the root causes.
 </details>
 
 ---
 
 **Q11.** You must submit two exploit scripts. What is the shared design?
 
-- A. Each: argparse target + LHOST/LPORT, Session, payload builder/hoster, and a shell catcher — single command to shell.
+- A. A single script that only prints instructions for both apps.
 - B. One combined script that requires manual mode-switching mid-run.
-- C. A single script that only prints instructions for both apps.
+- C. Each: argparse target + LHOST/LPORT, Session, payload builder/hoster, and a shell catcher — single command to shell.
 - D. Two scripts that depend on your browser being logged in.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Reuse the proven scaffold per app, each a deterministic single command. Manual switching (B), instruction-printing (C), and browser-session dependence (D) all fail the deliverable.
+**C.** Reuse the proven scaffold per app, each a deterministic single command. Manual switching (B), instruction-printing (A), and browser-session dependence (D) all fail the deliverable.
 </details>
 
 ---
 
 **Q12.** Which practice confirms both exploits will reproduce for the grader?
 
-- A. Run each from a clean checkout against a freshly-reset app instance.
+- A. Submit them untested with detailed comments.
 - B. Run each once on your already-exploited instances.
-- C. Submit them untested with detailed comments.
+- C. Run each from a clean checkout against a freshly-reset app instance.
 - D. Provide a video instead of the scripts.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Clean-checkout, fresh-instance runs prove reproducibility. A single dirty run (B), untested code (C), and a video (D) do not.
+**C.** Clean-checkout, fresh-instance runs prove reproducibility. A single dirty run (B), untested code (A), and a video (D) do not.
 </details>
 
 ---

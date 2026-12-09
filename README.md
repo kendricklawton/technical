@@ -136,7 +136,7 @@ A collection of technical concepts, hands-on lab architectures, certifications, 
 ---
 
 ### 11. [HashiCorp Certified: Terraform Associate (004)](./Terraform_Associate/README.md)
-- **Profile:** Foundational and operational mastery of Infrastructure as Code with **Terraform 1.12+**, HCL2 configuration, custom condition validations (`precondition`, `postcondition`, `check` blocks), ephemeral values & write-only arguments (`ephemeral` blocks, `*_wo` attributes), declarative state refactoring (`moved`, `removed`, `import` blocks with `-generate-config-out`), S3 native state locking (`use_lockfile = true`), and **HCP Terraform** (Projects, Variable Sets, Dynamic Provider Credentials, Sentinel/OPA, and Health Assessments).
+- **Profile:** Foundational and operational mastery of Infrastructure as Code with **Terraform 1.12**, HCL2 configuration, custom condition validations (`precondition`, `postcondition`, `check` blocks), ephemeral values & write-only arguments (`ephemeral` blocks, `*_wo` attributes), declarative state refactoring (`moved`, `removed`, `import` blocks with `-generate-config-out`), S3 native state locking (`use_lockfile = true`), and **HCP Terraform** (Projects, Variable Sets, Dynamic Provider Credentials, Sentinel/OPA, and Health Assessments).
 - **Key Resources:**
   - [Terraform Associate (004) Master Cheat Sheet](./Terraform_Associate/Terraform_Associate_004_Master_Cheat_Sheet.md)
   - [Domain 1: Infrastructure as Code (IaC) with Terraform (`1a`–`1c`)](./Terraform_Associate/Domain_1_IaC_with_Terraform/Study_Guide.md)
@@ -147,7 +147,7 @@ A collection of technical concepts, hands-on lab architectures, certifications, 
   - [Domain 6: Terraform State Management (`6a`–`6d`)](./Terraform_Associate/Domain_6_Terraform_State_Management/Study_Guide.md)
   - [Domain 7: Maintain Infrastructure with Terraform (`7a`–`7c`)](./Terraform_Associate/Domain_7_Maintain_Infrastructure/Study_Guide.md)
   - [Domain 8: HCP Terraform (`8a`–`8d`)](./Terraform_Associate/Domain_8_HCP_Terraform/Study_Guide.md)
-  - [Comprehensive Practice Exams Suite (4 Mock Exams, 132 Practice Questions)](./Terraform_Associate/Practice_Exams/README.md)
+  - [Comprehensive Practice Exams Suite (4 Mock Exams, 132 Practice Questions)](./Terraform_Associate/Practice_Exams/README.md): the 57-question full-length simulation has a [separate answer key](./Terraform_Associate/Practice_Exams/Practice_Exam_4_Answer_Key.md), and each domain folder also has a scenario quiz (105 quiz questions in total)
 
 ---
 

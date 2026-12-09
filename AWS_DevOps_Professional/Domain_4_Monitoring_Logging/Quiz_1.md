@@ -27,7 +27,7 @@ An API Gateway and Application Load Balancer serve a multi-tenant B2B SaaS appli
 - A. Create an **Amazon CloudWatch Contributor Insights** rule parsing the ALB or API Gateway access logs, defining `$tenant_id` and `$client_ip` as contribution keys, and filtering log events matching `status >= 500` to render top-talker visual dashboards and alarms.
 - B. Configure a CloudWatch Metric Filter on the log group with a metric transformation extracting `tenant_id` as a custom metric dimension, and configure an alarm on the custom dimension value.
 - C. Write a scheduled Amazon Athena query running every 2 minutes against partitioned S3 access logs, outputting results to a QuickSight dashboard for on-call operator inspection.
-- D. Stream the access logs via Kinesis Data Firehose to an Amazon Redshift data warehouse and execute analytical window queries using SQL `DENSE_RANK()`.
+- D. Stream the access logs via Amazon Data Firehose to an Amazon Redshift data warehouse and execute analytical window queries using SQL `DENSE_RANK()`.
 
 ---
 
@@ -173,7 +173,7 @@ A telehealth healthcare application logs user activity to Amazon CloudWatch Logs
 
 **How should this requirement be implemented with the LEAST operational effort?**
 - A. Attach a **CloudWatch Logs Data Protection Policy** to the target log group, configuring audit data identifiers (e.g. `aws:ssn`, `aws:credit-card`) and a de-identification mask operation; grant `logs:Unmask` permissions only to authorized compliance officers.
-- B. Create an Amazon Kinesis Data Firehose subscription filter that routes log events through an AWS Lambda transformation function executing regex replacement before writing to a new log group.
+- B. Create an Amazon Data Firehose subscription filter that routes log events through an AWS Lambda transformation function executing regex replacement before writing to a new log group.
 - C. Deploy Amazon Macie on the underlying EBS volumes of the compute instances to scan and redact log files before the CloudWatch Agent reads them.
 - D. Configure an Amazon EventBridge rule that detects non-compliant log messages in CloudWatch Logs and invokes an SSM Automation runbook to rewrite the log streams.
 
@@ -196,7 +196,7 @@ An enterprise deploys internal payment APIs across private VPC subnets with no p
 An enterprise uses Datadog for centralized cross-cloud APM monitoring. Previously, a third-party Datadog integration polled the AWS CloudWatch API using `GetMetricData` every 5 minutes. As the AWS footprint expanded to 200 accounts, API polling began hitting CloudWatch API rate limits, costs escalated due to millions of API requests, and metric latency lagged by up to 10 minutes.
 
 **Which architecture provides near-real-time metric delivery with the LOWEST latency and cost?**
-- A. Configure **Amazon CloudWatch Metric Streams** in each AWS account to stream all CloudWatch metrics in real-time via **Amazon Kinesis Data Firehose** directly to Datadog's HTTP intake endpoint in OpenTelemetry (OTel) or JSON format.
+- A. Configure **Amazon CloudWatch Metric Streams** in each AWS account to stream all CloudWatch metrics in real-time via **Amazon Data Firehose** directly to Datadog's HTTP intake endpoint in OpenTelemetry (OTel) or JSON format.
 - B. Increase the AWS support tier and request a quota increase for `GetMetricData` API calls to 50,000 transactions per second across all regional endpoints.
 - C. Deploy an AWS Lambda function in each account scheduled every 60 seconds that calls `GetMetricData` with pagination and forwards batches to Datadog via HTTPS.
 - D. Configure the CloudWatch Agent on all EC2 instances to dual-emit metrics simultaneously to CloudWatch and to a local Datadog Agent sidecar.
@@ -318,7 +318,7 @@ The **CloudWatch Embedded Metric Format (EMF)** allows applications to emit high
 ### Question 13: Enterprise Real-Time Telemetry Streaming with CloudWatch Metric Streams
 **Answer:** A  
 **Explanation:**  
-**CloudWatch Metric Streams** delivers real-time, continuous metric streams from CloudWatch directly to Amazon Kinesis Data Firehose with sub-2-minute latency. Firehose can deliver metrics directly to HTTP endpoints for APM partners like Datadog, New Relic, Dynatrace, or Splunk. This eliminates the high cost, delay, and rate-limiting throttles associated with polling `GetMetricData` across hundreds of AWS accounts.
+**CloudWatch Metric Streams** delivers real-time, continuous metric streams from CloudWatch directly to Amazon Data Firehose with sub-2-minute latency. Firehose can deliver metrics directly to HTTP endpoints for APM partners like Datadog, New Relic, Dynatrace, or Splunk. This eliminates the high cost, delay, and rate-limiting throttles associated with polling `GetMetricData` across hundreds of AWS accounts.
 
 ---
 

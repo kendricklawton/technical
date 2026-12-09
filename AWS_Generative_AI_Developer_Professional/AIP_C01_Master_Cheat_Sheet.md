@@ -27,7 +27,7 @@ flowchart TD
 | **Retrieval-Augmented Generation (RAG)** | Unstructured/structured docs in S3, Confluence, SharePoint, RDS, Neptune | Grounding in dynamic data, source citations, document-level ACLs | **On-Demand** FM + Vector Store + Embedding tokens + Reranker calls | *"Frequently updated documents, strict citation requirements, zero hallucination on new policies"* |
 | **Supervised Fine-Tuning (SFT)** | **Labeled** JSONL (`{"prompt": "...", "completion": "..."}` or `messages` array); $100\text{–}10,000+$ examples | Task-specific style, domain classification, specialized JSON/code syntax | Requires **Provisioned Throughput (Model Units)** (plus monthly custom model storage fee) | *"Consistent domain-specific tone/formatting; shorten massive few-shot prompts"* |
 | **Continued Pre-Training (CPT)** | **Unlabeled** raw text JSONL (`{"input": "..."}`); millions/billions of tokens (up to 100K+ records) | Adapting base model weights to specialized industry vocabulary (biomedical, legal, aerospace, internal codebases) | Requires **Provisioned Throughput (Model Units)** (plus monthly custom model storage fee) | *"Large unlabeled corpus of proprietary domain literature and acronyms"* |
-| **Bedrock Model Distillation** | Prompts-only JSONL in S3 OR historical **Bedrock Model Invocation Logs** (min 100 records) | Teacher FM (e.g., Claude 3.5 Sonnet / Nova Premier) generates synthetic responses to fine-tune a smaller Student FM (e.g., Haiku / Nova Micro / Lite) | Student custom model deployed on **Provisioned Throughput** (up to 75% cheaper & 5x faster than Teacher) | *"Match large teacher model accuracy on a narrow task while cutting latency and cost by >60%"* |
+| **Bedrock Model Distillation** | Prompts-only JSONL in S3 OR historical **Bedrock Model Invocation Logs** (min 100 records) | Teacher FM (e.g., Claude Sonnet 4.6 / Nova Premier) generates synthetic responses to fine-tune a smaller Student FM (e.g., Haiku / Nova Micro / Lite) | Student custom model deployed on **Provisioned Throughput** (up to 75% cheaper & 5x faster than Teacher) | *"Match large teacher model accuracy on a narrow task while cutting latency and cost by >60%"* |
 | **Custom Model Import (CMI)** | Model weights (`safetensors`, `config.json`, `tokenizer.json`) in S3 from SageMaker/EC2/on-prem (Llama, Mistral, Qwen, Flan) | Run externally trained open-weight models serverlessly via native Bedrock APIs | Billed per **Custom Model Unit (CMU)** active in 5-minute windows (scales down when idle or scales up with traffic) | *"Import existing HuggingFace/SageMaker fine-tuned Llama/Mistral weights (`safetensors`) into Bedrock without managing Provisioned Throughput commitments"* |
 
 > [!IMPORTANT]
@@ -64,7 +64,7 @@ flowchart TD
 
 1. **Default Text Parser**: Fast, free text extraction for plain text, Markdown, HTML, CSV, and simple text-based PDFs. Ignores images and scrambles complex multi-column tables.
 2. **Amazon Bedrock Data Automation (BDA) Parser**: Managed multimodal parsing engine that extracts tables, figures, charts, embedded images, layout hierarchies, audio transcripts, and video scene descriptions into clean Markdown/JSON before chunking.
-3. **Foundation Model as Parser (Multimodal FM Parsing)**: Uses a vision-capable FM (e.g., Claude 3.5 Sonnet, Amazon Nova Pro) to visually inspect scanned PDF pages, complex financial balance sheets, engineering blueprints, and diagrams, converting tables and charts into rich semantic descriptions prior to embedding.
+3. **Foundation Model as Parser (Multimodal FM Parsing)**: Uses a vision-capable FM (e.g., Claude Sonnet 4.6, Amazon Nova Pro) to visually inspect scanned PDF pages, complex financial balance sheets, engineering blueprints, and diagrams, converting tables and charts into rich semantic descriptions prior to embedding.
 
 ---
 
@@ -359,7 +359,7 @@ import boto3
 bedrock = boto3.client("bedrock-runtime", region_name="us-east-1")
 
 response = bedrock.converse(
-    modelId="us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+    modelId="us.anthropic.claude-sonnet-4-6",
     system=[
         {"text": "You are an institutional compliance auditor. Follow all regulatory citations strictly... [4,000 static tokens]"},
         {"cachePoint": {"type": "default"}},  # Caches static system instructions
@@ -478,7 +478,7 @@ flowchart TD
 18. **"Force a foundation model in the `Converse` API to return output strictly conforming to a complex nested JSON Schema"** $\rightarrow$ Define a tool with the exact `inputSchema` JSON Schema in `toolConfig` and set **`toolChoice={"tool": {"name": "structured_output_tool"}}`**.
 19. **"Stream real-time LLM responses to web/mobile clients for generations taking 45–90 seconds"** $\rightarrow$ **AWS AppSync (WebSockets / Event APIs)** or **Lambda Response Streaming (`RESPONSE_STREAM`)** — never standard synchronous API Gateway proxy integrations.
 20. **"Audit every full prompt text and completion returned by Bedrock for SEC regulatory compliance with WORM immutability"** $\rightarrow$ Enable **Bedrock Model Invocation Logging** delivering to an **Amazon S3 bucket with S3 Object Lock (Compliance Mode)** and **KMS CMK encryption** (remember: CloudTrail only logs API metadata, NOT prompt/completion bodies!).
-21. **"Transfer reasoning accuracy of Claude 3.5 Sonnet to Claude 3.5 Haiku using historical production logs"** $\rightarrow$ Enable **Bedrock Model Invocation Logging to S3**, then run an **Amazon Bedrock Model Distillation** job using those logs as the training source.
+21. **"Transfer reasoning accuracy of Claude Sonnet 4.6 to Claude Haiku 4.5 using historical production logs"** $\rightarrow$ Enable **Bedrock Model Invocation Logging to S3**, then run an **Amazon Bedrock Model Distillation** job using those logs as the training source.
 22. **"Improve RAG retrieval precision when top-25 vector results contain noisy chunks before calling an expensive generator FM"** $\rightarrow$ Configure two-stage retrieval with **Amazon Bedrock Rerank (`Cohere Rerank 3.5` / `Amazon Rerank 1.0`)** to narrow 25 candidates down to the top 5 chunks.
 23. **"Parse scanned multi-column financial PDFs containing embedded charts, diagrams, and nested tables for a Bedrock Knowledge Base"** $\rightarrow$ Configure the Knowledge Base data source to use **Amazon Bedrock Data Automation (BDA)** or **Foundation Model as Parser** combined with **Hierarchical Chunking**.
 24. **"Store 2 billion cold/warm document vectors at the lowest possible monthly storage cost with sub-second query latency"** $\rightarrow$ Use **Amazon S3 Vectors** (rather than keeping 2 billion vectors in RAM on OpenSearch Serverless or MemoryDB).

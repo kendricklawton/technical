@@ -187,7 +187,7 @@ A financial institution requires an automated approval workflow for production d
 
 **Which architecture implements this workflow with the LEAST operational maintenance?**
 - A. Add a CodePipeline Manual Approval action targeting an Amazon SNS topic. Subscribe an AWS Lambda function that posts the interactive message to Slack. The button click invokes an Amazon API Gateway endpoint backed by a Lambda function that validates the caller and calls `codepipeline:PutApprovalResult`.
-- B. Configure AWS Chatbot with an Amazon EventBridge rule that captures CodePipeline stage state change events and posts release notices to Slack; have operators log in to the AWS Console via SSO to approve.
+- B. Configure Amazon Q Developer in chat applications with an Amazon EventBridge rule that captures CodePipeline stage state change events and posts release notices to Slack; have operators log in to the AWS Console via SSO to approve.
 - C. Use a CodeBuild test action that executes a long-polling Python daemon waiting for an approval file to be uploaded to an Amazon S3 control bucket by the release manager.
 - D. Create an Amazon EventBridge rule that intercepts CodePipeline pipeline execution state changes, disables the transition to the production stage, and triggers an SSM Automation runbook.
 

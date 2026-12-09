@@ -16,7 +16,7 @@ An enterprise financial trading platform requires an automated incident response
 4. Provision a dedicated incident collaboration channel in Slack with pre-populated incident metrics and runbook links.
 
 **Which AWS service and configuration coordinates all four actions natively?**
-- A. Configure an **AWS Systems Manager Incident Manager Response Plan**: Link the CloudWatch Alarm as the engagement trigger, configure an **Escalation Plan** with multi-tier contact channels and a 5-minute stage timeout, attach the SSM Automation runbook, and configure an **AWS Chatbot** Slack channel integration.
+- A. Configure an **AWS Systems Manager Incident Manager Response Plan**: Link the CloudWatch Alarm as the engagement trigger, configure an **Escalation Plan** with multi-tier contact channels and a 5-minute stage timeout, attach the SSM Automation runbook, and configure an **Amazon Q Developer in chat applications** Slack channel integration.
 - B. Configure an Amazon EventBridge Rule that triggers an AWS Step Functions state machine that calls Twilio APIs and Slack webhooks.
 - C. Configure an AWS Systems Manager OpsCenter OpsItem rule with automatic deduplication and SNS notification subscriptions.
 - D. Deploy an AWS Lambda function that queries the AWS Health API and dispatches PagerDuty alerts via an HTTP REST request.
@@ -31,18 +31,18 @@ A DevOps architect is implementing AWS Systems Manager Incident Manager across a
 - A. Configure an Incident Manager **Replication Set**: Select `us-east-1` and `us-west-2`, provide dedicated Customer Managed Keys (CMKs) in each respective region for data encryption, and ensure response plans reference the replication set.
 - B. Deploy AWS Backup cross-region replication to copy Incident Manager metadata daily from `us-east-1` to `us-west-2`.
 - C. Create identical duplicate Response Plans in both regions and synchronize them using an Amazon EventBridge cross-region bus.
-- D. Enable Amazon Route 53 Application Recovery Controller (ARC) routing controls to redirect incident console DNS endpoints.
+- D. Enable Amazon Application Recovery Controller (ARC) routing controls to redirect incident console DNS endpoints.
 
 ---
 
-### Question 3: Secure ChatOps Remediation via AWS Chatbot and IAM Permissions Boundaries
+### Question 3: Secure ChatOps Remediation via Amazon Q Developer in chat applications and IAM Permissions Boundaries
 
-An incident response team collaborates inside a dedicated Slack channel during high-severity outages. Responders want to execute AWS Systems Manager Automation runbooks (such as restarting EC2 services or rebooting RDS instances) directly from Slack using AWS Chatbot commands (e.g., `@aws runbook start ...`). However, corporate security mandates that ChatOps commands cannot be abused to execute unauthorized administrative actions or exfiltrate data.
+An incident response team collaborates inside a dedicated Slack channel during high-severity outages. Responders want to execute AWS Systems Manager Automation runbooks (such as restarting EC2 services or rebooting RDS instances) directly from Slack using Amazon Q Developer in chat applications commands (e.g., `@aws runbook start ...`). However, corporate security mandates that ChatOps commands cannot be abused to execute unauthorized administrative actions or exfiltrate data.
 
-**How does AWS Chatbot enforce least-privilege security and governance for Slack interactions?**
-- A. AWS Chatbot enforces authorization through two intersecting policy controls: the **Chatbot Channel IAM Role** (defining what actions Chatbot can perform) intersected with a **Channel Guardrail Policy** (Service Control Policy or IAM permissions boundary), ensuring commands never exceed authorized boundaries regardless of user Slack permissions.
-- B. AWS Chatbot requires every Slack user to paste their AWS Secret Access Key directly into the Slack channel before running any CLI commands.
-- C. ChatOps commands can only execute read-only `Describe` and `Get` actions; all mutating actions are strictly prohibited in AWS Chatbot.
+**How does Amazon Q Developer in chat applications enforce least-privilege security and governance for Slack interactions?**
+- A. Amazon Q Developer in chat applications enforces authorization through two intersecting policy controls: the **channel IAM role** (defining what actions Chatbot can perform) intersected with a **Channel Guardrail Policy** (Service Control Policy or IAM permissions boundary), ensuring commands never exceed authorized boundaries regardless of user Slack permissions.
+- B. Amazon Q Developer in chat applications requires every Slack user to paste their AWS Secret Access Key directly into the Slack channel before running any CLI commands.
+- C. ChatOps commands can only execute read-only `Describe` and `Get` actions; all mutating actions are strictly prohibited in Amazon Q Developer in chat applications.
 - D. An AWS Lambda function intercepts Slack messages, validates Slack user email addresses against Okta via LDAP, and assumes an admin role.
 
 ---
@@ -131,7 +131,7 @@ During a severe distributed denial-of-service (DDoS) incident, the incident comm
 - **Triggers:** Automatically triggered by Amazon CloudWatch Alarms or Amazon EventBridge events.
 - **Escalation Plans:** Automatically engages responders via verified contact channels (SMS, voice, email) and escalates through defined stages if unacknowledged within configured timeouts (e.g., 5 minutes).
 - **Runbook Execution:** Automatically triggers AWS Systems Manager Automation runbooks to gather diagnostics or initiate failover.
-- **Collaboration:** Integrates with **AWS Chatbot** to automatically create or populate dedicated incident channels in Slack or Microsoft Teams with real-time links, timelines, and metric graphs.
+- **Collaboration:** Integrates with **Amazon Q Developer in chat applications** to automatically create or populate dedicated incident channels in Slack or Microsoft Teams with real-time links, timelines, and metric graphs.
 
 ---
 
@@ -146,11 +146,11 @@ Incident Manager relies on **Replication Sets** to guarantee high availability d
 
 ---
 
-### Question 3: Secure ChatOps Remediation via AWS Chatbot and IAM Permissions Boundaries
+### Question 3: Secure ChatOps Remediation via Amazon Q Developer in chat applications and IAM Permissions Boundaries
 **Answer:** A  
 **Explanation:** 
-AWS Chatbot provides enterprise-grade governance for ChatOps using two intersecting layers of authorization:
-1. **Chatbot Channel IAM Role:** Defines the baseline permissions that can be executed from that specific chat channel.
+Amazon Q Developer in chat applications provides enterprise-grade governance for ChatOps using two intersecting layers of authorization:
+1. **Channel IAM role:** Defines the baseline permissions that can be executed from that specific chat channel.
 2. **Channel Guardrail Policy:** An IAM permissions boundary or Service Control Policy that acts as an upper limit on what actions can be performed. The effective permissions are the **intersection** of the Channel IAM Role, the Guardrail Policy, and (if configured) the individual user's mapped IAM credentials.
 This ensures that even if an unauthorized user attempts to issue destructive commands (e.g., deleting S3 buckets or terminating DB clusters) via Slack, the guardrail policy strictly blocks the action.
 

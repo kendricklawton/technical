@@ -20,42 +20,62 @@ flowchart TD
 
 ### 1.1 Kyverno: Declarative Kubernetes-Native Policies
 
-Kyverno is a CNCF-graduated policy engine that expresses rules using native Kubernetes YAML syntax without requiring custom programming languages:
+Kyverno is a CNCF-graduated policy engine. Since v1.17 its policies are CEL-based types in the `policies.kyverno.io/v1` API, modelled on Kubernetes' own admission policies (each kind also has a `Namespaced*` variant scoped to one namespace):
 
-* **Validation Rules:** Enforces security constraints or audits violations (`validationFailureAction: Enforce | Audit`).
-* **Mutation Rules:** Dynamically injects securityContexts, nodeSelectors, or sidecar proxies.
-* **Generation Rules:** Automatically provisions standard resources when a trigger occurs (e.g., generating a default `NetworkPolicy` and `ResourceQuota` whenever a developer creates a new `Namespace`).
-* **Image Verification Rules (`verifyImages`):** Directly verifies Sigstore/Cosign cryptographic signatures and SLSA attestations before container pods are admitted.
+* **`ValidatingPolicy`:** CEL `validations` with `validationActions: [Deny]`, `[Audit]` or `[Warn]`; `matchConstraints` uses the same `resourceRules`/`namespaceSelector` shape as `ValidatingAdmissionPolicy`.
+* **`MutatingPolicy`:** `mutations` using `ApplyConfiguration` or `JSONPatch` CEL expressions to inject securityContexts, labels or sidecars.
+* **`GeneratingPolicy`:** creates downstream resources when a trigger occurs (e.g., a default-deny `NetworkPolicy` in every new `Namespace`), with `evaluation.synchronize` to keep them in place.
+* **`ImageValidatingPolicy`:** verifies Cosign/Notary signatures and attestations (`matchImageReferences`, `attestors`, `verifyImageSignatures()`) before pods are admitted.
+* **`DeletingPolicy`:** scheduled clean-up of matching resources.
+
+> [!WARNING]
+> The legacy `kyverno.io/v1` `ClusterPolicy`/`Policy` (rules with `validate`/`mutate`/`generate`/`verifyImages` blocks and `validationFailureAction`) were deprecated in Kyverno 1.19. Kyverno 1.20 rejects new or changed legacy policies and no longer evaluates them; migrate with the official CEL migration guide. Recognise the old syntax in existing repos, but write new policies with the types above.
 
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
 metadata:
   name: generate-default-network-policy
 spec:
-  rules:
-    - name: auto-generate-deny-ingress
-      match:
-        any:
-          - resources:
-              kinds:
-                - Namespace
-      generate:
-        apiVersion: networking.k8s.io/v1
-        kind: NetworkPolicy
-        name: default-deny-all
-        namespace: "{{request.object.metadata.name}}"
-        synchronize: true # Keeps generated policy in sync with template!
-        data:
+  evaluation:
+    synchronize:
+      enabled: true      # Kyverno reverts edits to, and re-creates deletions of, the generated object
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [namespaces]
+  generate:
+    - template:
+        interpolate: cel   # evaluates ((...)) placeholders as CEL before the YAML is parsed
+        value: |
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: default-deny-ingress
+            namespace: ((object.metadata.name))
           spec:
             podSelector: {}
             policyTypes:
               - Ingress
+---
+# The Kyverno background controller creates the downstream objects, so it needs RBAC for them
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:background-controller:networkpolicies
+  labels:
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+rules:
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [create, update, patch, delete, get, list, watch]
 ```
 
 ### 1.2 Kubernetes Native `ValidatingAdmissionPolicy` (CEL Engine)
 
-Kubernetes v1.30+ introduced native **`ValidatingAdmissionPolicy`** using the Common Expression Language (CEL):
+Kubernetes ships native **`ValidatingAdmissionPolicy`** (`admissionregistration.k8s.io/v1`; alpha in v1.26, beta in v1.28, GA in v1.30) using the Common Expression Language (CEL):
 * **Zero Webhook Latency:** Evaluated directly in-process inside `kube-apiserver`, eliminating external webhook network round-trips, timeout failures, and certificate bootstrapping overhead!
 
 ```yaml
@@ -113,7 +133,7 @@ flowchart LR
 ### 2.1 Production `ExternalSecret` Specification
 
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: database-credentials

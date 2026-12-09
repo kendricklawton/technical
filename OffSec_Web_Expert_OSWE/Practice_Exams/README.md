@@ -22,6 +22,7 @@ For each app: find the bypass by reading, chain to RCE, and write a single-comma
 - **Time:** **47h45m** to exploit + **24h** to report. White-box: source is provided. Debuggers are allowed and encouraged.
 - **The script matters:** full marks require a **working, deterministic, single-command** exploit per objective. A manual walkthrough without automation loses points.
 - **Proof:** retrieve the required proof values AND demonstrate the vulnerability via your script.
+- **Restrictions to rehearse under:** no SAST/source-code analysers, auto-exploit tools, mass scanners or LLM assistants. Never `sshfs`-mount or copy the source off the debug machines — read it in place.
 
 ---
 

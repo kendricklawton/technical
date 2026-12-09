@@ -6,70 +6,70 @@
 
 **Q1.** Your injection yields two distinguishable pages (true/false) but no data. Roughly how many requests does binary search need per printable ASCII character?
 
-- A. About 7, since log2(~95) rounds up to 7.
-- B. About 95, one per possible character.
+- A. About 95, one per possible character.
+- B. About 7, since log2(~95) rounds up to 7.
 - C. Exactly 1, since the page reveals the character directly.
 - D. About 26, one per lowercase letter.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Binary search over ~95 printable values needs ⌈log2(95)⌉ ≈ 7 comparisons per character. 95 (B) is linear search; 1 (C) assumes in-band output; 26 (D) ignores digits/symbols and is not how binary search scales.
+**B.** Binary search over ~95 printable values needs ⌈log2(95)⌉ ≈ 7 comparisons per character. 95 (A) is linear search; 1 (C) assumes in-band output; 26 (D) ignores digits/symbols and is not how binary search scales.
 </details>
 
 ---
 
 **Q2.** Why recover the target value's length before extracting characters?
 
-- A. Knowing the length lets you fan out one thread per index for parallel extraction.
+- A. Databases refuse `SUBSTRING` without a known length.
 - B. The length is the password, so no further extraction is needed.
-- C. Databases refuse `SUBSTRING` without a known length.
+- C. Knowing the length lets you fan out one thread per index for parallel extraction.
 - D. Length reveals the hashing algorithm used.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** With a known length you can parallelise across indices with a thread pool. The length is not the secret (B); `SUBSTRING` works without pre-known length (C); length hints at but does not reveal the algorithm as "needed" here (D).
+**C.** With a known length you can parallelise across indices with a thread pool. The length is not the secret (B); `SUBSTRING` works without pre-known length (A); length hints at but does not reveal the algorithm as "needed" here (D).
 </details>
 
 ---
 
 **Q3.** Converting a boolean extractor to time-based, what is the core change?
 
-- A. Replace the page-content check with a response-time measurement against a delay threshold.
+- A. Remove the binary search, since timing reveals the whole value at once.
 - B. Replace `SUBSTRING` with `SLEEP` to read characters directly from the timer.
-- C. Remove the binary search, since timing reveals the whole value at once.
+- C. Replace the page-content check with a response-time measurement against a delay threshold.
 - D. Switch from GET to POST, since timing only works over POST.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The oracle becomes "did the response take longer than the threshold?" using `IF(cond,SLEEP(t),0)`/`pg_sleep`/`WAITFOR`. `SLEEP` does not emit characters (B); binary search is still needed (C); HTTP method is irrelevant (D).
+**C.** The oracle becomes "did the response take longer than the threshold?" using `IF(cond,SLEEP(t),0)`/`pg_sleep`/`WAITFOR`. `SLEEP` does not emit characters (B); binary search is still needed (A); HTTP method is irrelevant (D).
 </details>
 
 ---
 
 **Q4.** Your time-based extractor occasionally flips bits on a jittery network. Best mitigation?
 
-- A. Increase the sleep delay and/or confirm each bit with a repeat probe above the threshold.
+- A. Lower the delay to zero so jitter cannot affect the measurement.
 - B. Remove threading entirely and accept it will be slow but is otherwise unfixable.
 - C. Switch to UNION-based extraction, which always works regardless of output.
-- D. Lower the delay to zero so jitter cannot affect the measurement.
+- D. Increase the sleep delay and/or confirm each bit with a repeat probe above the threshold.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A larger delay widens the signal/noise gap, and re-probing borderline bits adds reliability. Dropping threads (B) does not fix jitter; UNION (C) needs in-band output you do not have; a zero delay (D) destroys the signal.
+**D.** A larger delay widens the signal/noise gap, and re-probing borderline bits adds reliability. Dropping threads (B) does not fix jitter; UNION (C) needs in-band output you do not have; a zero delay (A) destroys the signal.
 </details>
 
 ---
 
 **Q5.** Why is a hand-written threaded extractor acceptable on the OSWE when sqlmap-style automation is discouraged on some OffSec exams?
 
-- A. It is your own code demonstrating understanding; OSWE expects you to build reliable exploit tooling.
-- B. sqlmap is required on the OSWE and your script merely wraps it.
+- A. sqlmap is required on the OSWE and your script merely wraps it.
+- B. It is your own code demonstrating understanding; OSWE expects you to build reliable exploit tooling.
 - C. Extractors are banned entirely; you must extract manually by hand.
 - D. The OSWE forbids any Python, so only shell one-liners are allowed.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** OSWE's deliverable is *your* exploit; a custom extractor shows mastery and is expected. It does not wrap sqlmap (B); extractors are not banned (C); Python is the norm (D is false).
+**B.** OSWE's deliverable is *your* exploit; a custom extractor shows mastery and is expected. It does not wrap sqlmap (A); extractors are not banned (C); Python is the norm (D is false).
 </details>
 
 ---
@@ -104,12 +104,12 @@
 
 **Q8.** What proves your extractor is reliable enough for exam submission?
 
-- A. It produces the same correct value across repeated runs without manual retries.
+- A. It runs quickly even if the output sometimes differs.
 - B. It works once out of several attempts if you are patient.
 - C. It extracts most characters and you fill the rest in by guessing.
-- D. It runs quickly even if the output sometimes differs.
+- D. It produces the same correct value across repeated runs without manual retries.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Determinism is the bar: repeated runs yield the same correct value unattended. Flaky (B), partial (C), or inconsistent-but-fast (D) extraction loses marks.
+**D.** Determinism is the bar: repeated runs yield the same correct value unattended. Flaky (B), partial (C), or inconsistent-but-fast (A) extraction loses marks.
 </details>

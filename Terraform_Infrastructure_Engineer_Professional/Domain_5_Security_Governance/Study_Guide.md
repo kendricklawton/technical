@@ -90,7 +90,7 @@ Sentinel uses four specialized Terraform imports (always use **`/v2`** imports o
 * **`import "tfstate/v2" as tfstate`:** Inspects the current state prior to the plan (`tfstate.resources`).
 * **`import "tfrun" as tfrun`:** Inspects workspace metadata, VCS branch, organization name, and **Cost Estimation** (`tfrun.cost_estimate.delta_monthly_cost`).
 
-```python
+```sentinel
 # Sentinel Policy Example: Enforce KMS encryption & Cost Delta Limit
 import "tfplan/v2" as tfplan
 import "tfrun" as tfrun

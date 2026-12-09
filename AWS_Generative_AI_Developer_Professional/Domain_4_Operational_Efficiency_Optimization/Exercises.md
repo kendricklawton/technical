@@ -39,7 +39,7 @@ bedrock_runtime = boto3.client(
     config=Config(retries={"max_attempts": 5, "mode": "adaptive"})
 )
 
-MODEL_ID = "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 def build_static_system_prompt() -> list:
     """
@@ -165,7 +165,7 @@ flowchart LR
     Embed --> Search["MemoryDB Vector Search<br/>Filter: @tenant_id:{acme}<br/>KNN 1 @embedding"]
     Search --> Check{"Cosine Distance <= 0.05?<br/>(Similarity >= 0.95)"}
     Check -- "Yes (Semantic Hit)" --> FastReturn["Return Cached Answer (<15ms)"]
-    Check -- "No (Cache Miss)" --> InvokeFM["Invoke Claude 3.5 Sonnet"]
+    Check -- "No (Cache Miss)" --> InvokeFM["Invoke Claude Sonnet 4.6"]
     InvokeFM --> Store["HSET Vector + Answer + tenant_id<br/>EXPIRE 3600s"]
     Store --> ReturnFM["Return Fresh FM Answer"]
 ```
@@ -267,7 +267,7 @@ def query_with_semantic_cache(tenant_id: str, user_prompt: str) -> dict:
 
     # Cache Miss -> Invoke Foundation Model
     converse_resp = bedrock_runtime.converse(
-        modelId="us.anthropic.claude-3-5-haiku-20241022-v1:0",
+        modelId="us.anthropic.claude-haiku-4-5-20251001-v1:0",
         messages=[{"role": "user", "content": [{"text": user_prompt}]}],
         inferenceConfig={"temperature": 0.0, "maxTokens": 512}
     )
@@ -407,7 +407,7 @@ BUCKET_NAME = "enterprise-genai-batch-pipeline-123456789012"
 INPUT_KEY = "batch-input/nightly_catalog_enrichment.jsonl"
 OUTPUT_PREFIX = "batch-output/nightly-run/"
 BATCH_ROLE_ARN = "arn:aws:iam::123456789012:role/BedrockBatchInferenceServiceRole"
-MODEL_ID = "anthropic.claude-3-5-haiku-20241022-v1:0"
+MODEL_ID = "anthropic.claude-haiku-4-5-20251001-v1:0"
 
 def upload_batch_jsonl_manifest(catalog_items: list[dict]) -> str:
     """
@@ -511,7 +511,7 @@ bedrock_runtime = boto3.client("bedrock-runtime", region_name="us-east-1")
 # Base System-Defined Cross-Region Inference Profile ARN in us-east-1
 CRIS_SOURCE_ARN = (
     "arn:aws:bedrock:us-east-1:123456789012:inference-profile/"
-    "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+    "us.anthropic.claude-sonnet-4-6"
 )
 
 def create_tagged_application_inference_profile(
@@ -625,7 +625,7 @@ Description: >
 Parameters:
   InferenceProfileId:
     Type: String
-    Default: "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+    Default: "us.anthropic.claude-sonnet-4-6"
     Description: The Bedrock ModelId or Application Inference Profile ID to monitor.
   TPMQuotaLimit:
     Type: Number
@@ -645,7 +645,7 @@ Resources:
       ComparisonOperator: GreaterThanThreshold
       EvaluationPeriods: 3
       DatapointsToAlarm: 2
-      Threshold: ! !Ref TPMQuotaLimit
+      Threshold: !Ref TPMQuotaLimit
       TreatMissingData: notBreaching
       Metrics:
         - Id: m_in

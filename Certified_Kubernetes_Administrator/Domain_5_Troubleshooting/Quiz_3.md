@@ -1,109 +1,351 @@
-# Domain 5: Troubleshooting — Quiz 3 (Application, CNI, DNS & Service Routing Triage)
+# Domain 5 — Quiz 3: Application, CNI, DNS & Service Routing Triage
 
-**Exam:** Certified Kubernetes Administrator (CKA)  
-**Format:** 10 Scenario & Performance Questions with Detailed Explanations
-
----
-
-### Question 1: Pod Stuck in `CreateContainerConfigError`
-A newly deployed Pod `checkout-api` is stuck in `CreateContainerConfigError`. `kubectl describe pod checkout-api` shows: `Error: secret "stripe-api-key" not found`. How do you resolve this without modifying the Pod spec if the Secret is required?
-- A. Delete the node.
-- B. Create the missing Secret `stripe-api-key` in the exact same namespace as `checkout-api` (`kubectl create secret generic stripe-api-key --from-literal=...`); the kubelet will automatically retry and start the container.
-- C. Restart `kube-scheduler`.
-- D. Create the Secret in `kube-system`.
+**Exam:** Certified Kubernetes Administrator (CKA) — Kubernetes v1.37
+**Domain weight:** 30% (Troubleshooting)
+**Format:** 10 scenario questions · answers hidden · full distractor analysis
 
 ---
 
-### Question 2: Retrieving Logs from a Crashed Container (`CrashLoopBackOff`)
-A container in Pod `payment-worker` starts, prints a fatal stack trace to `stderr`, and exits after 1 second, entering `CrashLoopBackOff`. Running `kubectl logs payment-worker` while it is restarting returns empty output or only the newly starting attempt. Which flag retrieves the logs from the **previous** terminated container instance?
-- A. `kubectl describe pod payment-worker`
-- B. `kubectl logs payment-worker --previous` (or `-p`)
-- C. `kubectl logs payment-worker --all-containers`
-- D. `kubectl logs payment-worker --since=1h`
+### Question 1: CreateContainerConfigError after a release
+
+After a release, Pods of Deployment `checkout` in namespace `shop` stay in `CreateContainerConfigError`. `kubectl -n shop describe pod -l app=checkout` shows the event `Error: couldn't find key DB_PASSWORD in Secret shop/db-creds`, and `kubectl -n shop get secret db-creds -o jsonpath='{.data}'` returns the keys `db-password` and `db-user`. The security team owns the Secret, which must not change; the application reads the environment variable `DB_PASSWORD`.
+
+**What fixes the rollout?**
+
+- **A.** Add `optional: true` to the `secretKeyRef`, so the container starts even when the key is missing
+- **B.** Delete the failing Pods, because the kubelet caches Secrets and only re-reads them for new Pods
+- **C.** Rename the container's environment variable to `db-password`, so that it matches the Secret's key
+- **D.** Change `secretKeyRef.key` to `db-password`, keeping the environment variable's name as `DB_PASSWORD`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+What exactly does the error name? A **key** inside a Secret that does exist. `env[].name` is what the application sees; `secretKeyRef.key` is the key looked up in the Secret — the two can differ.
+
+```yaml
+env:
+- name: DB_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: db-creds
+      key: db-password
+```
+
+```bash
+kubectl -n shop rollout status deployment checkout
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: The container would start without a password, so the application fails at runtime instead.
+- **Why B is incorrect**: New Pods hit the same missing key; nothing is cached — the reference itself is wrong.
+- **Why C is incorrect**: The application reads `DB_PASSWORD`, so renaming the variable breaks it.
+</details>
 
 ---
 
-### Question 3: Debugging Distroless or Crashed Pods with `kubectl debug`
-A production Pod uses a `gcr.io/distroless/static` image that contains no shell (`/bin/sh`), no `curl`, and no `nslookup`. You need to inspect its network namespace and open sockets without restarting the Pod. Which command attaches an ephemeral troubleshooting container sharing the target container's process and network namespaces?
-- A. `kubectl exec -it <pod-name> -- /bin/bash`
-- B. `kubectl cp`
-- C. `kubectl attach <pod-name>`
-- D. `kubectl debug -it <pod-name> --image=busybox:1.36 --target=<container-name>`
+### Question 2: Reading a crashed container's output
+
+Pod `web-7f9c` has two containers, `app` and a `log-forwarder` sidecar. `app` is in `CrashLoopBackOff` with 14 restarts and crashes about 20 seconds after each start. You need the error output that `app` printed just before its most recent crash.
+
+**Which command shows it?**
+
+- **A.** `kubectl logs web-7f9c -c app --previous`
+- **B.** `kubectl logs web-7f9c --all-containers --timestamps`
+- **C.** `kubectl describe pod web-7f9c | grep -A 20 Events`
+- **D.** `kubectl logs web-7f9c -c log-forwarder --previous`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Which container *instance* holds the crash output? The previous instance of `app`. After a restart, `kubectl logs` shows the new instance, which may not have failed yet; `--previous` (`-p`) reads the terminated one, and `-c` selects the container in a multi-container Pod.
+
+```bash
+kubectl logs web-7f9c -c app --previous --tail=50
+kubectl get pod web-7f9c -o jsonpath='{.status.containerStatuses[?(@.name=="app")].lastState.terminated.exitCode}'
+```
+
+#### Distractor Analysis
+- **Why B is incorrect**: It shows the *current* instances, and the new `app` instance may not have crashed yet.
+- **Why C is incorrect**: Events record restarts and back-off, not the application's own error output.
+- **Why D is incorrect**: It targets the sidecar, which never restarted, so there is no previous instance to read.
+</details>
 
 ---
 
-### Question 4: Service Returning `Connection Refused` (`targetPort` Mismatch)
-Pods in Deployment `frontend` (`labels: app=frontend`) are `Running` and listening on container port `8080`. Service `frontend-svc` selects `app=frontend` and exposes `port: 80, targetPort: 80`. Curling `http://frontend-svc` returns `Connection refused`. Which command confirms and fixes the issue?
-- A. Change the Service type to `LoadBalancer`.
-- B. Add an Ingress resource.
-- C. Inspect `kubectl get endpointslices -l kubernetes.io/service-name=frontend-svc` (or `kubectl get ep frontend-svc`), notice the endpoint ports point to `:80` instead of `:8080`, and patch `frontend-svc` to set `targetPort: 8080`.
-- D. Restart `coredns`.
+### Question 3: Inspecting a distroless container
+
+Container `api` in Pod `api-5d8c` (namespace `prod`) is built from a distroless image with no shell. Its process is burning CPU, and you must inspect its process list and open files live, without restarting or replacing the Pod.
+
+**Which command gives you that view?**
+
+- **A.** `kubectl -n prod exec -it api-5d8c -c api -- sh`, which opens a shell inside the running container
+- **B.** `kubectl -n prod debug -it api-5d8c --copy-to=api-debug --image=busybox:1.37 --share-processes`
+- **C.** `kubectl -n prod debug -it api-5d8c --image=busybox:1.37 --target=api`, adding an ephemeral container
+- **D.** `kubectl -n prod debug -it api-5d8c --image=busybox:1.37`, adding an ephemeral container to the running Pod
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: C**
+
+#### Explanation
+How can a second container see `api`'s processes? An ephemeral container started with `--target=api` joins that container's PID namespace, so `ps` lists its processes and `/proc/<pid>/fd` shows its open files — while the Pod keeps running untouched.
+
+```bash
+kubectl -n prod debug -it api-5d8c --image=busybox:1.37 --target=api -- sh
+# inside the debug shell
+ps aux
+ls -l /proc/1/fd
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: The distroless image has no `sh`, so the exec fails with `executable file not found`.
+- **Why B is incorrect**: `--copy-to` creates a new Pod with fresh processes, so the misbehaving process in the live Pod is never inspected.
+- **Why D is incorrect**: Without `--target`, the ephemeral container gets its own PID namespace (the Pod does not share one), so `api`'s processes stay invisible.
+</details>
 
 ---
 
-### Question 5: Service Has Zero Endpoints (`Selector` Typo)
-`curl http://backend-svc.default.svc.cluster.local` times out or fails to connect. Running `kubectl get ep backend-svc` shows `ENDPOINTS: <none>`. The backend Pods are `Running` and `1/1 Ready`. What is the root cause?
-- A. `coredns` is crashed.
-- B. The node is cordoned.
-- C. The container port is TCP instead of UDP.
-- D. The Service `spec.selector` labels do not match the `metadata.labels` on the running backend Pods (compare `kubectl get svc backend-svc -o wide` with `kubectl get pods --show-labels`).
+### Question 4: Connection refused through a Service
+
+Service `catalog` in namespace `shop` has `port: 80` and `targetPort: 8080`, but the `catalog` container actually listens on 8000. From another Pod, `curl -s -m 3 http://catalog.shop` fails with `Connection refused`, and `kubectl -n shop get endpointslices -l kubernetes.io/service-name=catalog` lists the three Pod IPs on port 8080, all ready. Clients must keep using port 80.
+
+**What is the fix?**
+
+- **A.** Change the Service's `port` to 8000, so that clients connect straight to the port the container listens on
+- **B.** Change the Service's `targetPort` to 8000 (or to the container port's name), so traffic reaches the app
+- **C.** Add `containerPort: 8080` to the container spec, so that the container also accepts connections on 8080
+- **D.** Restart the kube-proxy Pods, because their rules still point at a port from an older version of the Service
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+Where does "refused" come from? The packet reached the Pod IP — DNS, the Service and its endpoints all work — but nothing listens on 8080 inside the Pod. `targetPort` must name the port the process actually binds.
+
+```bash
+kubectl -n shop patch service catalog -p '{"spec":{"ports":[{"port":80,"targetPort":8000}]}}'
+kubectl -n shop get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].ports[*].port}'
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: Clients must keep using port 80, and changing `port` alone still forwards to `targetPort` 8080.
+- **Why C is incorrect**: `containerPort` is informational; it does not make the process listen on 8080.
+- **Why D is incorrect**: kube-proxy's rules already match the Service (endpoints on 8080); the refusal comes from inside the Pod.
+</details>
 
 ---
 
-### Question 6: Cluster-Wide DNS Resolution Failure (`CoreDNS` Loop / Upstream Error)
-Pods can ping each other by IP address and connect to ClusterIPs directly, but `nslookup kubernetes.default` times out across all namespaces. `kubectl get pods -n kube-system -l k8s-app=kube-dns` shows both CoreDNS pods in `CrashLoopBackOff` with log: `plugin/loop: Loop (127.0.0.1:53 -> :53) detected for zone "."`. What caused this and how is it fixed?
-- A. `etcd` is out of disk space.
-- B. The Service CIDR is full.
-- C. The worker node's `/etc/resolv.conf` points to `127.0.0.1` (e.g., `systemd-resolved` stub listener), which CoreDNS inherited via `forward . /etc/resolv.conf`. Fix by pointing `kubelet`'s `resolvConf` to `/run/systemd/resolve/resolv.conf` or updating the `coredns` ConfigMap (`kubectl edit cm coredns -n kube-system`) to forward to an upstream DNS server like `8.8.8.8` / `1.1.1.1`.
-- D. `kube-proxy` is misconfigured.
+### Question 5: A Service without endpoints
+
+Service `api` in namespace `core` has `selector: {app: api-server}`. The Deployment's Pods are `Running` and `1/1` ready, with labels `app=api,tier=backend`. Requests to `api.core` time out, and `kubectl -n core get endpointslices -l kubernetes.io/service-name=api` shows a slice with no endpoints. The fix must keep endpoints in sync as Pods come and go.
+
+**What is the fix?**
+
+- **A.** Patch the Service's selector to `{app: api}`, so that it matches the labels of the running Pods
+- **B.** Add a readiness probe to the Deployment, because only Pods with a probe are added as endpoints
+- **C.** Restart the CoreDNS Deployment, because `api.core` resolves to a stale ClusterIP address
+- **D.** Create an EndpointSlice by hand that lists the three Pod IPs on the Service's target port
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Why is the slice empty? The EndpointSlice controller adds Pods whose labels match the Service's selector — and no Pod carries `app=api-server`. Compare both sides, then fix the selector.
+
+```bash
+kubectl -n core get pods --show-labels
+kubectl -n core patch service api -p '{"spec":{"selector":{"app":"api"}}}'
+kubectl -n core get endpointslices -l kubernetes.io/service-name=api
+```
+
+#### Distractor Analysis
+- **Why B is incorrect**: Pods without a readiness probe count as ready; the slice is empty because the selector matches no Pods.
+- **Why C is incorrect**: DNS resolves correctly — the ClusterIP simply has no endpoints behind it.
+- **Why D is incorrect**: A hand-made slice does not follow Pods as they come and go, and the broken selector remains.
+</details>
 
 ---
 
-### Question 7: Pods Stuck in `ContainerCreating` (`CNI Plugin Not Initialized`)
-On a newly joined worker node, Pods are scheduled onto the node but remain stuck in `ContainerCreating` with event: `networkPlugin cni failed to set up pod network: stat /var/lib/calico/nodename: no such file or directory` or `failed to find plugin "calico" in path [/opt/cni/bin]`. What must you check?
-- A. Verify that the CNI DaemonSet (`calico-node` / `cilium` / `flannel`) is running on that node (check if a custom taint blocked the CNI DaemonSet pod), and verify CNI binaries exist in `/opt/cni/bin` and CNI config exists in `/etc/cni/net.d`.
-- B. Restart `kube-scheduler`.
-- C. Create a `StorageClass`.
-- D. Delete `coredns`.
+### Question 6: CoreDNS detects a loop
+
+On a new kubeadm cluster built on Ubuntu 24.04 nodes, the CoreDNS Pods are in `CrashLoopBackOff`. `kubectl -n kube-system logs -l k8s-app=kube-dns` shows:
+
+```text
+[FATAL] plugin/loop: Loop (127.0.0.1:40273 -> :53) detected for zone ".", see https://coredns.io/plugins/loop#troubleshooting. Query: "HINFO 4547991504243258144.3688648895315093531."
+```
+
+The kubelet configuration on the nodes was customized to `resolvConf: /etc/resolv.conf`, which contains `nameserver 127.0.0.53`. External names must keep resolving through the nodes' real upstream servers.
+
+**What is the fix?**
+
+- **A.** Remove the `loop` plugin from the Corefile, so that CoreDNS stops treating the forwarding path as a loop
+- **B.** Replace `forward . /etc/resolv.conf` with `forward . 8.8.8.8` in the Corefile, so queries leave the node
+- **C.** Scale the CoreDNS Deployment to one replica, so that replicas stop forwarding queries to each other
+- **D.** Set the kubelet's `resolvConf` to `/run/systemd/resolve/resolv.conf`, then restart it and the CoreDNS Pods
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+Where does the loop come from? CoreDNS Pods use `dnsPolicy: Default`, so they inherit the kubelet's `resolvConf`. That file names `127.0.0.53`, the systemd-resolved stub — and inside the CoreDNS Pod, a loopback address reaches CoreDNS itself. `/run/systemd/resolve/resolv.conf` lists the real upstream servers, which is why kubeadm uses it by default on systemd-resolved hosts.
+
+```bash
+grep resolvConf /var/lib/kubelet/config.yaml
+cat /run/systemd/resolve/resolv.conf
+sudo sed -i 's#^resolvConf:.*#resolvConf: /run/systemd/resolve/resolv.conf#' /var/lib/kubelet/config.yaml
+sudo systemctl restart kubelet
+kubectl -n kube-system rollout restart deployment coredns
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: Removing `loop` only hides the symptom; queries keep circling until they time out, burning CPU and memory.
+- **Why B is incorrect**: A hard-coded public resolver bypasses the nodes' real upstream servers, which the requirement forbids.
+- **Why C is incorrect**: Each replica forwards to itself through `127.0.0.53`; a single replica loops exactly the same way.
+</details>
 
 ---
 
-### Question 8: `kube-proxy` ConfigMap / `ip_forward` Disabled on Worker Node
-Pods on `worker-1` can reach pods on `worker-1`, but cannot reach ClusterIP Services backed by pods on `worker-2`. On `worker-1`, you check `sysctl net.ipv4.ip_forward` and see `net.ipv4.ip_forward = 0`. What command fixes cross-node packet forwarding immediately and persistently?
-- A. Change Service to `Headless`.
-- B. Run `iptables -F`.
-- C. Run `sysctl -w net.ipv4.ip_forward=1` and add `net.ipv4.ip_forward=1` to `/etc/sysctl.d/k8s.conf` followed by `sysctl --system`.
-- D. Restart `etcd`.
+### Question 7: Every node NotReady after kubeadm init
+
+Right after `kubeadm init` and joining two workers, `kubectl get nodes` shows all three nodes `NotReady`, and the CoreDNS Pods are `Pending`. `kubectl describe node worker-1` reports `container runtime network not ready: NetworkReady=false reason:NetworkPluginNotReady message:Network plugin returns error: cni plugin not initialized`, and `/etc/cni/net.d/` is empty on every node.
+
+**What brings the nodes to `Ready`?**
+
+- **A.** Restart containerd on every node, so that it re-initializes the default bridge network it ships with
+- **B.** Remove the `node.kubernetes.io/not-ready` taint from every node, so that CoreDNS can be scheduled
+- **C.** Install a CNI plugin (for example Cilium or Calico) whose Pod CIDR matches `--pod-network-cidr`
+- **D.** Re-run `kubeadm init` with `--pod-network-cidr`, because kubeadm installs a CNI only when it is set
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: C**
+
+#### Explanation
+Who writes `/etc/cni/net.d/`? The CNI plugin's own installer, usually a DaemonSet. kubeadm deliberately installs no Pod network; until a plugin is deployed, the runtime reports `NetworkReady=false`, the nodes stay `NotReady`, and CoreDNS cannot start.
+
+```bash
+kubectl -n kube-system get pods -o wide
+ls /etc/cni/net.d/
+kubectl get nodes
+```
+Run these after installing the plugin: its agent Pods become ready, a configuration file appears on every node, and the nodes turn `Ready`.
+
+#### Distractor Analysis
+- **Why A is incorrect**: containerd ships no active network configuration; restarting it changes nothing while `/etc/cni/net.d/` is empty.
+- **Why B is incorrect**: The node lifecycle controller re-applies the taint while the network is not ready, and Pods still could not get IP addresses.
+- **Why D is incorrect**: kubeadm never installs a CNI plugin; `--pod-network-cidr` only sets the range from which node Pod CIDRs are allocated.
+</details>
 
 ---
 
-### Question 9: Liveness Probe Killing a Slow-Starting Legacy Application
-A Java application takes 75 seconds to initialize its Spring context on startup. Its Pod has a `livenessProbe` with `initialDelaySeconds: 10`, `periodSeconds: 10`, and `failureThreshold: 3`. The container is killed and restarted every 40 seconds (`CrashLoopBackOff`) before it ever finishes starting. What is the best Kubernetes native solution?
-- A. Configure a `startupProbe` (e.g., `periodSeconds: 10, failureThreshold: 12`, giving up to 120 seconds for startup) so the `livenessProbe` does not begin evaluating until the `startupProbe` succeeds once.
-- B. Increase CPU limits to 64 cores.
-- C. Change `restartPolicy: Never`.
-- D. Remove all probes from the cluster.
+### Question 8: ClusterIP fails from one node only
+
+From Pods on `node-2`, `curl -m 3 http://10.96.120.15` (the ClusterIP of Service `orders`) times out, while `curl -m 3 http://10.244.2.43:8080` (one of its backend Pods, on another node) succeeds. The same ClusterIP request works from Pods on every other node. The cluster uses kube-proxy with a CNI that does not replace it.
+
+**What do you check first?**
+
+- **A.** CoreDNS, with `kubectl -n kube-system logs -l k8s-app=kube-dns`, because the Service's name is not resolving on that node
+- **B.** kube-proxy on `node-2`, with `kubectl -n kube-system get pods -l k8s-app=kube-proxy -o wide` and that Pod's logs
+- **C.** NetworkPolicies in the Service's namespace, because a policy is blocking all traffic coming from `node-2`
+- **D.** The CNI agent on `node-2`, because Pod-to-Pod traffic leaving that node is no longer being routed
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+What does the evidence separate? Pod-to-Pod traffic from `node-2` works, so the CNI is fine; only the ClusterIP fails, and only from `node-2`, so that node's Service translation is missing — and kube-proxy programs it per node.
+
+```bash
+kubectl -n kube-system get pods -l k8s-app=kube-proxy -o wide
+kubectl -n kube-system logs "$(kubectl -n kube-system get pods -l k8s-app=kube-proxy --field-selector spec.nodeName=node-2 -o name)"
+sudo nft list table ip kube-proxy | grep 10.96.120.15     # on node-2, nftables mode
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: The test used the ClusterIP directly, so DNS was never involved.
+- **Why C is incorrect**: A NetworkPolicy would also have blocked the direct Pod-IP request, which succeeded.
+- **Why D is incorrect**: The direct Pod-to-Pod request from `node-2` worked, so Pod networking on that node is fine.
+</details>
 
 ---
 
-### Question 10: Exit Code `137` vs `143` vs `1` vs `127`
-During troubleshooting, you inspect `kubectl get pod <name> -o jsonpath='{.status.containerStatuses[0].lastState.terminated}'`. Match the Linux container exit code to its exact meaning:
-- A. `137` = syntax error, `143` = OOMKilled, `127` = network timeout.
-- B. `137` = `SIGKILL` (9, typically `OOMKilled`), `143` = `SIGTERM` (15, graceful termination), `127` = command/binary not found in `$PATH`, `126` = command found but not executable (permission error).
-- C. `137` = DNS failure, `143` = disk full.
-- D. `127` = SIGKILL, `137` = command not found.
+### Question 9: Exit code 127
+
+Pod `report-gen` is in `CrashLoopBackOff`. `kubectl describe pod report-gen` shows `Last State: Terminated`, `Reason: Error`, `Exit Code: 127`, and `kubectl logs report-gen --previous` prints `/bin/sh: 1: /app/run-report.sh: not found`. The image's scripts live in `/opt/app/`.
+
+**What does the exit code indicate, and what is the fix?**
+
+- **A.** 127 means the container was OOM-killed; raise the memory limit so that the script can load
+- **B.** 127 means the container received SIGTERM; lengthen `terminationGracePeriodSeconds`
+- **C.** 127 means the liveness probe failed; increase the probe's `failureThreshold` and `periodSeconds`
+- **D.** 127 means the command was not found; point `command`/`args` at the script under `/opt/app/`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+How do you read exit codes? Values above 128 mean "killed by signal (code − 128)": 137 is SIGKILL (OOM kill or forced stop) and 143 is SIGTERM. Small values come from the process itself; shells use 127 for "command not found" and 126 for "found but not executable". The log confirms that the path is wrong.
+
+```bash
+kubectl get pod report-gen -o jsonpath='{.status.containerStatuses[0].lastState.terminated.exitCode}'
+kubectl debug report-gen -it --copy-to=report-gen-debug --container=report-gen -- sh -c 'ls -l /opt/app/'
+```
+
+#### Distractor Analysis
+- **Why A is incorrect**: An OOM kill shows `Reason: OOMKilled` with exit code 137.
+- **Why B is incorrect**: SIGTERM produces exit code 143, and the log already names a missing file.
+- **Why C is incorrect**: A failed liveness probe produces `Liveness probe failed` events and typically exit code 137 or 143, not 127.
+</details>
 
 ---
 
-## Answer Key & Detailed Explanations
+### Question 10: 503s from a healthy-looking backend
 
-1. **B** — `CreateContainerConfigError` occurs when the kubelet prepares container configuration prior to runtime start and finds a missing referenced `ConfigMap` or `Secret`.
-2. **B** — `kubectl logs <pod> --previous` (`-p`) retrieves stdout/stderr from the terminated container instance prior to the current restart.
-3. **D** — `kubectl debug -it <pod> --image=<debug-image> --target=<container>` injects an ephemeral container into the running Pod's namespaces.
-4. **C** — A common CKA exam trap is a Service `targetPort` mismatch where the Service forwards traffic to port `80` while the container listens on `8080`.
-5. **D** — If `kubectl get endpoints <svc>` is `<none>` while Pods are Ready, the Service's `spec.selector` does not match the Pods' labels.
-6. **C** — CoreDNS's `loop` plugin halts if it detects that forwarding queries to `/etc/resolv.conf` loops back to `127.0.0.1:53`.
-7. **A** — CNI requires both the CNI binary in `/opt/cni/bin` and the CNI config in `/etc/cni/net.d` populated by the CNI DaemonSet pod on every node.
-8. **C** — Linux kernel IPv4 packet forwarding (`net.ipv4.ip_forward = 1`) is mandatory for CNI overlay/BGP routing and `kube-proxy` DNAT forwarding.
-9. **A** — `startupProbe` disables `livenessProbe` and `readinessProbe` checks until the slow-starting container passes its startup check for the first time.
-10. **B** — Exit codes $>128$ represent `128 + signal_number`: `128 + 9 (SIGKILL) = 137`, `128 + 15 (SIGTERM) = 143`. Exit code `127` means command not found, and `126` means permission denied / non-executable.
+Requests through the Gateway route for `/shop` return `503`. The HTTPRoute is `Accepted` with `ResolvedRefs: True`. The EndpointSlice of Service `storefront` lists all three Pod IPs, each with `conditions.ready: false`; the Pods are `Running` but `0/1` ready, with events `Readiness probe failed: HTTP probe failed with statuscode: 404`. The app serves its health check at `/healthz`, while the probe uses `path: /health`. Traffic must keep being withheld from Pods whose health check fails.
+
+**What fixes the 503s?**
+
+- **A.** Change the readiness probe's `path` to `/healthz`, so the Pods become ready and receive traffic again
+- **B.** Remove the readiness probe, so that the Pods count as ready as soon as their containers have started
+- **C.** Add `publishNotReadyAddresses: true` to the Service, so that the Gateway routes to the Pods anyway
+- **D.** Restart the Gateway controller's Pods, because the controller cached endpoints from before the rollout
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Why a 503 when the Pods are running? The Gateway routes only to ready endpoints, and all three are `ready: false`. The probe requests `/health`, which returns 404, so the kubelet never marks the Pods ready.
+
+```bash
+kubectl -n shop patch deployment storefront --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/healthz"}]'
+kubectl -n shop rollout status deployment storefront
+kubectl -n shop get endpointslices -l kubernetes.io/service-name=storefront -o jsonpath='{.items[*].endpoints[*].conditions.ready}'
+```
+
+#### Distractor Analysis
+- **Why B is incorrect**: Traffic would flow, but Pods would keep receiving requests even when unhealthy, which the requirement forbids.
+- **Why C is incorrect**: Publishing not-ready addresses also sends traffic to Pods whose health check fails.
+- **Why D is incorrect**: The controller reads live EndpointSlices; every endpoint really is not ready, so a restart changes nothing.
+</details>
+
+---

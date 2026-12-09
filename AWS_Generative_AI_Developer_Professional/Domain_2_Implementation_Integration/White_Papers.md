@@ -131,7 +131,7 @@
 
 | Workload Profile | Optimal AWS Deployment Target | Key Technical Justification |
 | :--- | :--- | :--- |
-| Spiky production chat using Claude 3.5 Sonnet or Nova Pro within US geography | **Bedrock Cross-Region Inference Profile (`us.*`)** wrapped in an **Application Inference Profile** | Pools multi-region burst capacity at standard On-Demand pricing; Application Inference Profile enables FinOps cost tagging. |
+| Spiky production chat using Claude Sonnet 4.6 or Nova Pro within US geography | **Bedrock Cross-Region Inference Profile (`us.*`)** wrapped in an **Application Inference Profile** | Pools multi-region burst capacity at standard On-Demand pricing; Application Inference Profile enables FinOps cost tagging. |
 | Custom fine-tuned Llama 3.1 / Mistral weights (`.safetensors` in S3) with intermittent daily traffic | **Bedrock Custom Model Import (CMI)** | Billed in **Custom Model Units (CMUs)** in 5-minute active windows; scales to zero when idle with no Provisioned Throughput commitment. |
 | Fine-tuned Amazon Nova / Titan model trained natively via Bedrock Customization Job | **Bedrock Provisioned Throughput (PT)** | Native Bedrock fine-tuned models **require** Provisioned Throughput (Model Units) to be hosted and invoked. |
 | Nightly classification/summarization of 1,000,000 S3 JSONL records | **Bedrock Batch Inference** | **50% token discount** and dedicated asynchronous batch queues that do not consume live On-Demand quotas. |

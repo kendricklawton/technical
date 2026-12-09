@@ -435,7 +435,7 @@ def execute_two_stage_rag(
     # 3. Stage 3: Converse API with Prompt Caching
     joined_chunks = "\n".join(top_chunks_xml)
     converse_resp = bedrock_runtime.converse(
-        modelId="us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        modelId="us.anthropic.claude-sonnet-4-6",
         system=[
             {"text": SYSTEM_POLICY_PROMPT},
             {"cachePoint": {"type": "default"}},
@@ -723,7 +723,7 @@ def create_graphrag_data_source_with_enrichment(
             "contextEnrichmentConfiguration": {
                 "type": "BEDROCK_FOUNDATION_MODEL",
                 "bedrockFoundationModelConfiguration": {
-                    "modelArn": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-haiku-20240307-v1:0",
+                    "modelArn": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0",
                     "enrichmentStrategyConfiguration": {
                         "method": "CHUNK_ENTITY_EXTRACTION"
                     },
@@ -908,7 +908,7 @@ def create_versioned_managed_prompt(kms_key_arn: str) -> str:
         variants=[
             {
                 "name": "v1-claude-haiku",
-                "modelId": "anthropic.claude-3-5-haiku-20241022-v1:0",
+                "modelId": "anthropic.claude-haiku-4-5-20251001-v1:0",
                 "templateType": "CHAT",
                 "inferenceConfiguration": {
                     "text": {

@@ -11,7 +11,7 @@ Which architectural approach will resolve the domain comprehension gap while ens
 
 - **A.** Format the 450-GB unlabeled molecular repository into JSONL records (`{"input": "<text>"}`) and run a Continued Pre-Training (CPT) job on a supported Amazon Bedrock base model, followed by a Supervised Fine-Tuning (SFT) job on domain Q&A pairs. Deploy the customized model with Provisioned Throughput and configure it as the generation model for an Amazon Bedrock Knowledge Base synchronized with the weekly SOP S3 bucket.
 - **B.** Convert both the 450-GB molecular repository and the 85,000 weekly SOPs into prompt-completion pairs and run a weekly Supervised Fine-Tuning (SFT) job on Amazon Bedrock so all domain vocabulary and updated SOP versions are encoded directly into the model parameters.
-- **C.** Enable Cross-Region Inference (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`) with Prompt Caching and inject the entire 450-GB proprietary nomenclature corpus into the system prompt before querying the S3 bucket via Amazon S3 Select.
+- **C.** Enable Cross-Region Inference (`us.anthropic.claude-sonnet-4-6`) with Prompt Caching and inject the entire 450-GB proprietary nomenclature corpus into the system prompt before querying the S3 bucket via Amazon S3 Select.
 - **D.** Run an Amazon Bedrock Model Distillation job using the 450-GB unlabeled molecular repository as the teacher dataset, and configure the distilled student model to answer SOP questions using zero-shot parametric memory.
 
 <details>
@@ -33,12 +33,12 @@ This scenario combines two distinct requirements that must be addressed by compl
 ---
 
 ### Question 2
-An insurance technology firm runs a claims-triage workload in `us-east-1` using `anthropic.claude-3-5-sonnet-20241022-v2:0`. Traffic averages 50 requests per minute (RPM) during normal hours, but spikes to 1,400 RPM for 20 minutes after severe weather events, causing `ThrottlingException` (HTTP 429) errors. The company's compliance policy permits data processing anywhere within the United States, and the CFO wants to eliminate throttling during weather spikes without paying fixed hourly charges for idle capacity during normal hours. When the engineering team replaces the `modelId` with the US Cross-Region Inference Profile (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`), the application immediately fails with an `AccessDeniedException`.
+An insurance technology firm runs a claims-triage workload in `us-east-1` using `anthropic.claude-sonnet-4-6`. Traffic averages 50 requests per minute (RPM) during normal hours, but spikes to 1,400 RPM for 20 minutes after severe weather events, causing `ThrottlingException` (HTTP 429) errors. The company's compliance policy permits data processing anywhere within the United States, and the CFO wants to eliminate throttling during weather spikes without paying fixed hourly charges for idle capacity during normal hours. When the engineering team replaces the `modelId` with the US Cross-Region Inference Profile (`us.anthropic.claude-sonnet-4-6`), the application immediately fails with an `AccessDeniedException`.
 
 What is the root cause of the `AccessDeniedException` and how should the IAM policy for the application's execution role be configured?
 
 - **A.** Cross-Region Inference requires purchasing at least 1 Model Unit of Provisioned Throughput in `us-east-1` before the `us.*` prefix can be invoked; the IAM role needs `bedrock:CreateProvisionedModelThroughput`.
-- **B.** The IAM execution role only grants `bedrock:InvokeModel` on `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0`. It must be updated to allow `bedrock:InvokeModel` on both the `inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0` ARN in `us-east-1` AND the underlying `foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0` ARNs across all US destination regions (`us-east-1`, `us-east-2`, `us-west-2`).
+- **B.** The IAM execution role only grants `bedrock:InvokeModel` on `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6`. It must be updated to allow `bedrock:InvokeModel` on both the `inference-profile/us.anthropic.claude-sonnet-4-6` ARN in `us-east-1` AND the underlying `foundation-model/anthropic.claude-sonnet-4-6` ARNs across all US destination regions (`us-east-1`, `us-east-2`, `us-west-2`).
 - **C.** Cross-Region Inference requires enabling AWS Organizations Service Control Policies (SCPs) with `bedrock:AllowCrossRegionRouting`; the application must also switch from the `Converse` API to the `InvokeModelWithResponseStream` API.
 - **D.** The IAM role lacks `sts:AssumeRole` permissions in `us-west-2`; the team must deploy a separate IAM role in each US region and configure Amazon Route 53 latency-based routing across regional VPC endpoints.
 
@@ -48,9 +48,9 @@ What is the root cause of the `AccessDeniedException` and how should the IAM pol
 **Correct Answer: B**
 
 #### Explanation
-When invoking an **Amazon Bedrock Cross-Region Inference (CRIS)** profile (such as `us.anthropic.claude-3-5-sonnet-20241022-v2:0`), Bedrock authorizes the request against **two sets of resources**:
-1. The **Inference Profile resource** (`arn:aws:bedrock:<calling-region>:<account-id>:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0`) in the region where the request originates.
-2. The **Foundation Model resource** (`arn:aws:bedrock:<dest-region>::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0`) in **every possible destination region** within that geography (`us-east-1`, `us-east-2`, `us-west-2`). If the IAM policy restricts `foundation-model` access strictly to `us-east-1`, Bedrock denies the call with `AccessDeniedException`.
+When invoking an **Amazon Bedrock Cross-Region Inference (CRIS)** profile (such as `us.anthropic.claude-sonnet-4-6`), Bedrock authorizes the request against **two sets of resources**:
+1. The **Inference Profile resource** (`arn:aws:bedrock:<calling-region>:<account-id>:inference-profile/us.anthropic.claude-sonnet-4-6`) in the region where the request originates.
+2. The **Foundation Model resource** (`arn:aws:bedrock:<dest-region>::foundation-model/anthropic.claude-sonnet-4-6`) in **every possible destination region** within that geography (`us-east-1`, `us-east-2`, `us-west-2`). If the IAM policy restricts `foundation-model` access strictly to `us-east-1`, Bedrock denies the call with `AccessDeniedException`.
 
 #### Distractor Analysis
 - **Why A is incorrect**: Cross-Region Inference is an On-Demand routing mechanism billed per token at standard source-region On-Demand rates; it does not require or use Provisioned Throughput Model Units.
@@ -113,14 +113,14 @@ Which AWS architecture provides these capabilities with the least custom code an
 ---
 
 ### Question 5
-An e-commerce marketplace processes 40,000 customer support chats per hour. Currently, the team uses `anthropic.claude-3-5-sonnet-20241022-v2:0` to classify each chat into one of 120 granular return-reason taxonomy codes and extract structured order metadata. While Claude 3.5 Sonnet achieves 98.2% classification accuracy, its P99 latency (1.8 seconds) and per-token cost are too high for their real-time chat router. The team has collected 6 months of production prompt-response pairs in Amazon S3 via Amazon Bedrock Model Invocation Logging (`requestMetadata: {"task": "return-taxonomy-v2"}`). They want to train a smaller, faster model (`anthropic.claude-3-5-haiku-20241022-v1:0` or `amazon.nova-micro-v1:0`) to match the Teacher model's 98% accuracy while reducing P99 latency below 350 ms.
+An e-commerce marketplace processes 40,000 customer support chats per hour. Currently, the team uses `anthropic.claude-sonnet-4-6` to classify each chat into one of 120 granular return-reason taxonomy codes and extract structured order metadata. While Claude Sonnet 4.6 achieves 98.2% classification accuracy, its P99 latency (1.8 seconds) and per-token cost are too high for their real-time chat router. The team has collected 6 months of production prompt-response pairs in Amazon S3 via Amazon Bedrock Model Invocation Logging (`requestMetadata: {"task": "return-taxonomy-v2"}`). They want to train a smaller, faster model (`anthropic.claude-haiku-4-5-20251001-v1:0` or `amazon.nova-micro-v1:0`) to match the Teacher model's 98% accuracy while reducing P99 latency below 350 ms.
 
 Which sequence of steps should the GenAI Developer implement?
 
 - **A.** Configure an Amazon Bedrock Model Distillation job (`customizationType="DISTILLATION"`) specifying the Teacher model ARN, the Student base model ARN, and the S3 `invocationLogsConfig` with a `requestMetadataFilters` rule matching `{"task": "return-taxonomy-v2"}`. Once the job completes, purchase Provisioned Throughput for the resulting custom Student model and route production traffic to the Provisioned Model ARN.
-- **B.** Create an Amazon Bedrock Knowledge Base backed by Amazon MemoryDB for Redis, ingest the 6 months of S3 invocation logs as vector embeddings, and configure Claude 3.5 Sonnet to retrieve the top 5 historical logs before classifying each new chat.
-- **C.** Launch an Amazon Bedrock Model Evaluation job (`CreateEvaluationJob`) with `amazon.nova-micro-v1:0` as the judge model and `anthropic.claude-3-5-sonnet-20241022-v2:0` as the generator model, which automatically updates the weights of Nova Micro in the On-Demand pool.
-- **D.** Export the proprietary model weights of `anthropic.claude-3-5-sonnet-20241022-v2:0` to an Amazon S3 bucket, run 4-bit AWQ quantization using an AWS Glue Python Shell job, and re-import the quantized weights using Bedrock Custom Model Import.
+- **B.** Create an Amazon Bedrock Knowledge Base backed by Amazon MemoryDB for Redis, ingest the 6 months of S3 invocation logs as vector embeddings, and configure Claude Sonnet 4.6 to retrieve the top 5 historical logs before classifying each new chat.
+- **C.** Launch an Amazon Bedrock Model Evaluation job (`CreateEvaluationJob`) with `amazon.nova-micro-v1:0` as the judge model and `anthropic.claude-sonnet-4-6` as the generator model, which automatically updates the weights of Nova Micro in the On-Demand pool.
+- **D.** Export the proprietary model weights of `anthropic.claude-sonnet-4-6` to an Amazon S3 bucket, run 4-bit AWQ quantization using an AWS Glue Python Shell job, and re-import the quantized weights using Bedrock Custom Model Import.
 
 <details>
 <summary><strong>Reveal Answer & Architectural Explanation</strong></summary>
@@ -128,12 +128,12 @@ Which sequence of steps should the GenAI Developer implement?
 **Correct Answer: A**
 
 #### Explanation
-**Amazon Bedrock Model Distillation** transfers specialized task knowledge from a large Teacher FM (`Claude 3.5 Sonnet` or `Nova Pro/Premier`) to a compact, low-latency Student FM (`Claude 3.5 Haiku` or `Nova Micro/Lite`). Bedrock Distillation natively supports reading directly from **Amazon Bedrock Model Invocation Logs in S3** and filtering by `requestMetadataFilters` (`equals: {"task": "return-taxonomy-v2"}`) so only relevant production examples are used. After distillation finishes, the custom Student model must be deployed on **Provisioned Throughput** to serve real-time traffic.
+**Amazon Bedrock Model Distillation** transfers specialized task knowledge from a large Teacher FM (`Claude Sonnet 4.6` or `Nova Pro/Premier`) to a compact, low-latency Student FM (`Claude Haiku 4.5` or `Nova Micro/Lite`). Bedrock Distillation natively supports reading directly from **Amazon Bedrock Model Invocation Logs in S3** and filtering by `requestMetadataFilters` (`equals: {"task": "return-taxonomy-v2"}`) so only relevant production examples are used. After distillation finishes, the custom Student model must be deployed on **Provisioned Throughput** to serve real-time traffic.
 
 #### Distractor Analysis
-- **Why B is incorrect**: Continuing to use Claude 3.5 Sonnet while adding a vector retrieval step and 5 extra context examples will *increase* both P99 latency and input token cost rather than reducing them.
+- **Why B is incorrect**: Continuing to use Claude Sonnet 4.6 while adding a vector retrieval step and 5 extra context examples will *increase* both P99 latency and input token cost rather than reducing them.
 - **Why C is incorrect**: Bedrock Model Evaluation (`CreateEvaluationJob`) only scores and benchmarks model outputs; it never modifies model weights or updates shared On-Demand models.
-- **Why D is incorrect**: Proprietary foundation model weights (such as Anthropic Claude 3.5 Sonnet) can never be exported from Amazon Bedrock to S3, nor can AWS Glue Python Shell jobs perform GPU quantization.
+- **Why D is incorrect**: Proprietary foundation model weights (such as Anthropic Claude Sonnet 4.6) can never be exported from Amazon Bedrock to S3, nor can AWS Glue Python Shell jobs perform GPU quantization.
 </details>
 
 ---
@@ -338,7 +338,7 @@ A defense contractor operates an isolated workload in `eu-central-1` (Frankfurt)
 
 Which two configuration choices MUST the architect combine to satisfy both the compliance mandate and the custom model hosting requirement? (Choose TWO.)
 
-- **A.** Configure the application to invoke the `eu.` Cross-Region Inference Profile (`eu.anthropic.claude-3-5-sonnet-20241022-v2:0`) so requests are load-balanced across EU regions.
+- **A.** Configure the application to invoke the `eu.` Cross-Region Inference Profile (`eu.anthropic.claude-sonnet-4-6`) so requests are load-balanced across EU regions.
 - **B.** Purchase Amazon Bedrock Provisioned Throughput (Model Units) directly in `eu-central-1` associated with the custom fine-tuned model ARN, and invoke the Provisioned Model ARN via an interface VPC endpoint (`com.amazonaws.eu-central-1.bedrock-runtime`).
 - **C.** Disable Cross-Region Inference profiles and ensure IAM policies and AWS Organizations Service Control Policies (SCPs) restrict `bedrock:*` actions strictly to `aws:RequestedRegion == "eu-central-1"`.
 - **D.** Enable Amazon Bedrock Batch Inference with Cross-Account S3 Replication to `eu-west-1` (Ireland).

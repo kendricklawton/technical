@@ -64,7 +64,7 @@ kubectl get --raw='/readyz'
 # Create a test Secret and inspect raw etcd bytes via etcdctl
 kubectl create secret generic payment-key -n default --from-literal=api_key=super_secret_token_99
 
-sudo ETCDCTL_API=3 etcdctl \
+sudo etcdctl \
   --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \

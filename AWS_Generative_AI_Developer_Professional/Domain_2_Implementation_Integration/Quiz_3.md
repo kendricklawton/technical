@@ -8,7 +8,7 @@
 
 ### Question 1
 
-An insurance provider processes incoming medical claim packages using an event-driven architecture where an Amazon S3 upload triggers an Amazon EventBridge rule that sends messages to an **Amazon SQS standard queue**. An **AWS Lambda** function consumes batches of 5 messages from the SQS queue and calls Amazon Bedrock `Converse` (`anthropic.claude-3-5-sonnet-20241022-v2:0`) to extract ICD-10 diagnosis codes. Each Lambda invocation takes up to **120 seconds** (2 minutes), and the Lambda function timeout is configured to `150 seconds`. The SQS queue is currently configured with the default `VisibilityTimeout` of `30 seconds` and no concurrency limit on the Event Source Mapping.
+An insurance provider processes incoming medical claim packages using an event-driven architecture where an Amazon S3 upload triggers an Amazon EventBridge rule that sends messages to an **Amazon SQS standard queue**. An **AWS Lambda** function consumes batches of 5 messages from the SQS queue and calls Amazon Bedrock `Converse` (`anthropic.claude-sonnet-4-6`) to extract ICD-10 diagnosis codes. Each Lambda invocation takes up to **120 seconds** (2 minutes), and the Lambda function timeout is configured to `150 seconds`. The SQS queue is currently configured with the default `VisibilityTimeout` of `30 seconds` and no concurrency limit on the Event Source Mapping.
 
 During Monday morning claim surges (3,000 claims uploaded in 2 minutes), the FinOps and engineering teams observe two severe failures:
 1. The exact same claim is processed 3 to 4 times by different Lambda instances simultaneously, tripling the Amazon Bedrock token bill.
@@ -41,7 +41,7 @@ Which architecture configuration will resolve BOTH issues?
 
 ### Question 2
 
-A developer is using the Amazon Bedrock `Converse` API (`bedrock-runtime`) with `us.anthropic.claude-3-5-sonnet-20241022-v2:0` to build an order assistant. The developer defines two tools in `toolConfig.tools`: `get_shipping_status` and `get_billing_invoice`. When a user asks, "Can you check the shipping status AND the billing invoice for order ORD-7721?", the model returns a single `assistant` message with `stopReason == "tool_use"` containing **two** `toolUse` content blocks (`toolUseId: "tooluse_01"` and `toolUseId: "tooluse_02"`).
+A developer is using the Amazon Bedrock `Converse` API (`bedrock-runtime`) with `us.anthropic.claude-sonnet-4-6` to build an order assistant. The developer defines two tools in `toolConfig.tools`: `get_shipping_status` and `get_billing_invoice`. When a user asks, "Can you check the shipping status AND the billing invoice for order ORD-7721?", the model returns a single `assistant` message with `stopReason == "tool_use"` containing **two** `toolUse` content blocks (`toolUseId: "tooluse_01"` and `toolUseId: "tooluse_02"`).
 
 The developer's Python loop executes `get_shipping_status`, appends a `user` message containing the `toolResult` for `tooluse_01`, and immediately calls `bedrock_runtime.converse(messages=messages)` before executing `tooluse_02`. The `converse()` call fails with a **`ValidationException`**.
 
@@ -134,7 +134,7 @@ Which orchestration architecture meets all of these requirements?
 
 ### Question 5
 
-A financial data provider is building a microservice that calls Amazon Bedrock `Converse` (`anthropic.claude-3-5-sonnet-20241022-v2:0`) to extract quarterly earnings metrics from SEC 10-Q filings. Downstream Java services require the output to strictly conform to a complex nested JSON Schema (`EarningsReportSchema` with 18 required typed fields).
+A financial data provider is building a microservice that calls Amazon Bedrock `Converse` (`anthropic.claude-sonnet-4-6`) to extract quarterly earnings metrics from SEC 10-Q filings. Downstream Java services require the output to strictly conform to a complex nested JSON Schema (`EarningsReportSchema` with 18 required typed fields).
 
 Currently, the developer instructs the model in the `system` prompt: *"You must output ONLY valid JSON matching the schema below and never include markdown code blocks or conversational text."* However, on roughly 1.5% of complex filings, the model prefixes its output with `"Here is the extracted JSON from the filing:\n```json..."`, causing `json.loads()` in the downstream parser to crash.
 
@@ -314,13 +314,13 @@ Which configuration meets all of these requirements?
 
 ### Question 11
 
-An e-commerce company runs a high-volume customer service chatbot on Amazon Bedrock using the `Converse` API. Analysis of 10 million monthly prompts reveals that **72% of customer queries** are simple greetings, store-hour lookups, or order-tracking status checks that can be answered accurately by `anthropic.claude-3-5-haiku-20241022-v1:0` (or `amazon.nova-lite-v1:0`), while the remaining **28% of queries** involve complex multi-item warranty policy interpretation requiring the deeper reasoning of `anthropic.claude-3-5-sonnet-20241022-v2:0` (or `amazon.nova-pro-v1:0`).
+An e-commerce company runs a high-volume customer service chatbot on Amazon Bedrock using the `Converse` API. Analysis of 10 million monthly prompts reveals that **72% of customer queries** are simple greetings, store-hour lookups, or order-tracking status checks that can be answered accurately by `anthropic.claude-haiku-4-5-20251001-v1:0` (or `amazon.nova-lite-v1:0`), while the remaining **28% of queries** involve complex multi-item warranty policy interpretation requiring the deeper reasoning of `anthropic.claude-sonnet-4-6` (or `amazon.nova-pro-v1:0`).
 
 The engineering team wants a **fully managed, zero-code-maintenance Amazon Bedrock feature** that automatically inspects each incoming prompt's complexity and routes simple prompts to the faster/cheaper model and complex prompts to the flagship model within the same model family, without building and maintaining a custom classifier microservice.
 
 Which Amazon Bedrock capability should the team use?
 
-- **A.** **Amazon Bedrock Cross-Region Inference Profiles** (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`).
+- **A.** **Amazon Bedrock Cross-Region Inference Profiles** (`us.anthropic.claude-sonnet-4-6`).
 - **B.** **Amazon Bedrock Intelligent Prompt Routing** (invoking a default or custom Prompt Router ARN in the `modelId` parameter of `Converse` / `ConverseStream`).
 - **C.** **Amazon Bedrock Custom Model Import (CMI)**.
 - **D.** **Amazon Bedrock Model Evaluation** jobs.
@@ -331,7 +331,7 @@ Which Amazon Bedrock capability should the team use?
 **Correct Answer: B**
 
 #### Architectural Explanation
-**Amazon Bedrock Intelligent Prompt Routing** provides a single managed Prompt Router endpoint ARN that dynamically evaluates the complexity of each incoming prompt in real time and routes it between models within the same family (e.g., between Claude 3.5 Haiku and Claude 3.5 Sonnet, or between Amazon Nova Lite and Nova Pro) based on a configurable response quality difference tolerance. This reduces inference cost by up to 30–50% and lowers latency without requiring custom classifier infrastructure.
+**Amazon Bedrock Intelligent Prompt Routing** provides a single managed Prompt Router endpoint ARN that dynamically evaluates the complexity of each incoming prompt in real time and routes it between models within the same family (e.g., between Claude Haiku 4.5 and Claude Sonnet 4.6, or between Amazon Nova Lite and Nova Pro) based on a configurable response quality difference tolerance. This reduces inference cost by up to 30–50% and lowers latency without requiring custom classifier infrastructure.
 
 #### Distractor Analysis
 - **A is incorrect**: Cross-Region Inference Profiles route traffic across *geographical regions* for the *same* model to increase burst quota, not between different model sizes (Haiku vs. Sonnet) based on prompt complexity.
@@ -345,14 +345,14 @@ Which Amazon Bedrock capability should the team use?
 ### Question 12
 
 A developer is building a multimodal document analysis service on Amazon Bedrock that needs to:
-1. Send a 3-page PDF contract (`byte` array) alongside a natural language prompt to Anthropic Claude 3.5 Sonnet, and later switch to Amazon Nova Pro without changing the request/response Python code.
+1. Send a 3-page PDF contract (`byte` array) alongside a natural language prompt to Anthropic Claude Sonnet 4.6, and later switch to Amazon Nova Pro without changing the request/response Python code.
 2. Generate 1,024-dimensional dense vector embeddings for text chunks using **Amazon Titan Text Embeddings V2** (`amazon.titan-embed-text-v2:0`).
 
 Which combination of `bedrock-runtime` APIs should the developer use for Task 1 and Task 2?
 
 - **A.** Use `InvokeModel` for Task 1 (multimodal PDF chat across multiple model families) and `Converse` for Task 2 (generating Titan Text Embeddings V2 vectors).
 - **B.** Use `ConverseStream` for both Task 1 and Task 2, because `ConverseStream` natively generates 1,024-dimensional float arrays for Titan Text Embeddings V2.
-- **C.** Use **`Converse` (or `ConverseStream`)** with a `document` content block for Task 1 (enabling model-agnostic switching between Claude 3.5 Sonnet and Nova Pro), and use **`InvokeModel`** for Task 2 (because embedding models do not use the conversational `Converse` API).
+- **C.** Use **`Converse` (or `ConverseStream`)** with a `document` content block for Task 1 (enabling model-agnostic switching between Claude Sonnet 4.6 and Nova Pro), and use **`InvokeModel`** for Task 2 (because embedding models do not use the conversational `Converse` API).
 - **D.** Use `RetrieveAndGenerate` for both Task 1 and Task 2 without a Knowledge Base.
 
 <details>
@@ -375,7 +375,7 @@ Which combination of `bedrock-runtime` APIs should the developer use for Task 1 
 
 ### Question 13
 
-An enterprise AI team is invoking Anthropic Claude 3.7 Sonnet (`us.anthropic.claude-3-7-sonnet-20250219-v1:0`) via the Amazon Bedrock **`Converse`** API. Because the `Converse` API normalizes common parameters (`maxTokens`, `temperature`, `topP`, `stopSequences`) inside `inferenceConfig`, the team needs to pass model-specific parameters that are not part of the standard `inferenceConfig` object—specifically, enabling Claude's **Extended Thinking** (`{"thinking": {"type": "enabled", "budget_tokens": 4000}}`) or passing model-specific top-K sampling parameters.
+An enterprise AI team is invoking Anthropic Claude Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) via the Amazon Bedrock **`Converse`** API. Because the `Converse` API normalizes common parameters (`maxTokens`, `temperature`, `topP`, `stopSequences`) inside `inferenceConfig`, the team needs to pass model-specific parameters that are not part of the standard `inferenceConfig` object—specifically, enabling Claude's **Extended Thinking** (`{"thinking": {"type": "enabled", "budget_tokens": 4000}}`) or passing model-specific top-K sampling parameters.
 
 How should the developer pass model-specific request parameters when using the unified `Converse` or `ConverseStream` API?
 
@@ -405,12 +405,12 @@ The Amazon Bedrock `Converse` and `ConverseStream` APIs provide the **`additiona
 
 A cloud security architect is writing a VPC Endpoint Policy for the `com.amazonaws.us-east-1.bedrock-runtime` Interface VPC Endpoint in a regulated healthcare VPC. The architect wants to ensure that:
 1. Only IAM principals belonging to the company's AWS Organization (`o-healthcorp99`) can invoke models through this VPC Endpoint.
-2. Callers are **only** permitted to invoke `anthropic.claude-3-5-sonnet-20241022-v2:0` and **must** include the company's mandatory HIPAA Guardrail (`arn:aws:bedrock:us-east-1:111122223333:guardrail/gr-hipaa-01`).
+2. Callers are **only** permitted to invoke `anthropic.claude-sonnet-4-6` and **must** include the company's mandatory HIPAA Guardrail (`arn:aws:bedrock:us-east-1:111122223333:guardrail/gr-hipaa-01`).
 
 Which two IAM / VPC Endpoint Policy mechanisms are required to enforce these controls? **(Choose TWO)**
 
 - **A.** In the VPC Endpoint Policy, include a `Condition` block checking `"StringEquals": {"aws:PrincipalOrgID": "o-healthcorp99"}` on `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`.
-- **B.** Scope the `Resource` element of the VPC Endpoint Policy (and/or the caller's IAM policy) to the specific foundation model ARN `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0` and the guardrail ARN `arn:aws:bedrock:us-east-1:111122223333:guardrail/gr-hipaa-01`.
+- **B.** Scope the `Resource` element of the VPC Endpoint Policy (and/or the caller's IAM policy) to the specific foundation model ARN `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6` and the guardrail ARN `arn:aws:bedrock:us-east-1:111122223333:guardrail/gr-hipaa-01`.
 - **C.** Set `"Principal": {"AWS": "anonymous"}` and `"Action": "*"` in the VPC Endpoint Policy.
 - **D.** Attach the VPC Endpoint Policy to an Amazon S3 bucket instead of the Interface VPC Endpoint.
 - **E.** Open inbound TCP port `22` (SSH) from `0.0.0.0/0` on the VPC Endpoint Security Group.

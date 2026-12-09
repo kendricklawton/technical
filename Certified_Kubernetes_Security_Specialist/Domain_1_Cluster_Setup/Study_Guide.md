@@ -17,7 +17,7 @@ A standard Kubernetes `NetworkPolicy` (`networking.k8s.io/v1`) operates at **OSI
 
 > [!WARNING]
 > **CNI Plugin Prerequisite**
-> `NetworkPolicy` resources are purely declarative API objects; the Kubernetes control plane does nothing to enforce them unless your Container Network Interface (CNI) plugin supports policy enforcement (e.g., **Calico**, **Cilium**, **Weave Net**, **Antrea**). Notably, standalone **Flannel** does *not* enforce NetworkPolicies (unless paired with Calico as a policy engine via Canal). On DigitalOcean Droplets, ensure Cilium (`--set devices=eth1`) or Calico (`IP_AUTODETECTION_METHOD=interface=eth1`) is bound to the private VPC interface `eth1`.
+> `NetworkPolicy` resources are purely declarative API objects; the Kubernetes control plane does nothing to enforce them unless your Container Network Interface (CNI) plugin supports policy enforcement (e.g., **Calico**, **Cilium**, **Antrea**). Notably, standalone **Flannel** does *not* enforce NetworkPolicies (unless paired with Calico as a policy engine via Canal). On DigitalOcean Droplets, ensure Cilium (`--set devices=eth1`) or Calico (`IP_AUTODETECTION_METHOD=interface=eth1`) is bound to the private VPC interface `eth1`.
 
 Key behavioral rules of `NetworkPolicy`:
 1. **Non-Isolated by Default**: Until at least one `NetworkPolicy` selects a Pod for a given direction (`Ingress` or `Egress`), all traffic in that direction is allowed.
@@ -406,6 +406,9 @@ systemctl status kubelet --no-pager
 
 Exposing HTTP services over plaintext allows eavesdropping and Man-in-the-Middle (MitM) attacks. On the CKS exam, you must know how to generate or load an X.509 certificate and private key into a `kubernetes.io/tls` Secret, attach it to an `Ingress` resource, and enforce HTTP-to-HTTPS redirection.
 
+> [!NOTE]
+> The community `ingress-nginx` controller was retired in March 2026 (no further releases or security patches). Its configuration page is still on the CKS allowed-documentation list, so exam clusters may still run it — learn its `nginx.ingress.kubernetes.io/*` annotations here, but choose a maintained controller or Gateway API for real clusters.
+
 ### 3.1 Generating Certificates & Creating the `kubernetes.io/tls` Secret
 
 If the exam provides `/root/tls.crt` and `/root/tls.key`, create the Secret directly. If asked to generate a self-signed certificate for a hostname (e.g., `portal.internal.cks`) valid for 365 days:
@@ -493,8 +496,8 @@ sha512sum /opt/k8s-binaries/kube*
 # Or run automated verification against a checksum file
 cd /opt/k8s-binaries && sha512sum -c checksums.sha512
 
-# Delete any binary reported as FAILED
-rm -f /opt/k8s-binaries/<tampered-binary>
+# Delete every binary reported as FAILED (sha512sum -c prints "<file>: FAILED")
+cd /opt/k8s-binaries && sha512sum -c checksums.sha512 2>/dev/null | awk -F': ' '/FAILED/{print $1}' | xargs -r rm -f
 ```
 
 #### Scenario 2: Downloading Official SHA-512 Hashes from `dl.k8s.io`
@@ -503,10 +506,10 @@ If you need to verify the installed `/usr/bin/kubelet` binary on a node against 
 ```bash
 # 1. Check the exact version of the binary
 kubelet --version
-# Output: Kubernetes v1.31.2
+# Output: Kubernetes v1.37.2
 
 # 2. Download the official SHA512 file for that exact version and architecture
-curl -sLO https://dl.k8s.io/release/v1.31.2/bin/linux/amd64/kubelet.sha512
+curl -sLO https://dl.k8s.io/release/v1.37.2/bin/linux/amd64/kubelet.sha512
 
 # 3. Compare the official hash with the local binary's hash
 cat kubelet.sha512 ; echo ""
@@ -532,9 +535,9 @@ sha512sum /proc/${PID}/root/usr/local/bin/kube-apiserver
 
 ---
 
-## 5. Securing the Kubernetes Dashboard & GUI Elements
+## 5. Securing Kubernetes Dashboard-Style GUI Elements
 
-While the Kubernetes Dashboard is rarely deployed in production, if it is present in a cluster:
+The Kubernetes Dashboard project has been archived (SIG UI points users to Headlamp), and GUI hardening is no longer a named CKS competency. The same rules still apply to any legacy Dashboard or Headlamp deployment you find in a cluster:
 1. **Never pass `--enable-skip-login` or `--enable-insecure-login`** in the Dashboard deployment arguments.
 2. **Never bind the `kubernetes-dashboard` ServiceAccount to `cluster-admin`**. It should only have minimal permissions required to run its login screen, forcing users to authenticate with their own short-lived Bearer Token (`kubectl create token <sa>`) or kubeconfig.
 3. **Never expose the Dashboard via `type: NodePort` or `type: LoadBalancer` without TLS and an authentication proxy**. Prefer `kubectl port-forward` or an internal mTLS-protected Ingress.

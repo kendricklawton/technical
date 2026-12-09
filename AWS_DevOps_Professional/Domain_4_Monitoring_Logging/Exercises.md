@@ -182,7 +182,7 @@ An enterprise follows an AWS Multi-Account Organization strategy:
   │  [ Amazon Kinesis Data Stream ]                                        │
   │         │                                                              │
   │         ▼                                                              │
-  │  [ Kinesis Data Firehose ]                                             │
+  │  [ Amazon Data Firehose ]                                             │
   │         │                                                              │
   │         ├──► [ S3 Log Bucket (SSE-KMS + Object Lock) ]                 │
   │         └──► [ Amazon OpenSearch Service Cluster ]                     │
@@ -399,7 +399,7 @@ Resources:
 A distributed microservices checkout application runs on Amazon ECS Fargate and calls third-party payment gateways (Stripe/PayPal) and an Amazon DynamoDB table.
 - DevOps engineers must trace the exact time spent executing DynamoDB calls versus external HTTP gateways.
 - High-priority enterprise customers (`tier = "enterprise"`) must have their traces indexed and searchable via X-Ray annotations.
-- Sampling overhead must be strictly controlled: sample 100% of errors and 5% of healthy traffic using **dynamic centralized sampling rules**.
+- Sampling overhead must be strictly controlled with a **centralized sampling rule**: record the first 50 checkout requests each second (reservoir), then 5% of the remainder. X-Ray sampling is head-based (decided when the request starts), so a rule cannot target "errors only"; to keep every failed trace, use X-Ray Transaction Search or tail sampling in an OpenTelemetry Collector.
 
 ### Complete Reference Architecture & Solution
 
@@ -407,8 +407,7 @@ A distributed microservices checkout application runs on Amazon ECS Fargate and 
 ```json
 {
   "SamplingRule": {
-    "RuleName": "CheckoutEnterprisePriority",
-    "RuleARN": "",
+    "RuleName": "CheckoutSampling",
     "ResourceARN": "*",
     "Priority": 10,
     "FixedRate": 0.05,
@@ -418,10 +417,7 @@ A distributed microservices checkout application runs on Amazon ECS Fargate and 
     "Host": "*",
     "HTTPMethod": "*",
     "URLPath": "/checkout/*",
-    "Version": 1,
-    "Attributes": {
-      "customerTier": "enterprise"
-    }
+    "Version": 1
   }
 }
 ```
@@ -431,7 +427,10 @@ Apply via CLI:
 aws xray create-sampling-rule --cli-input-json file://sampling-rule.json
 ```
 
-#### 2. Python Microservice Implementation with AWS X-Ray SDK (`app.py`)
+#### 2. Python Microservice Implementation with the AWS X-Ray SDK (`app.py`)
+
+> **Status:** the X-Ray SDKs and X-Ray daemon are in maintenance mode. New instrumentation should use AWS Distro for OpenTelemetry (ADOT), and X-Ray stays the trace backend. The concepts below still apply and are still tested: annotations are indexed and searchable, metadata is not, and subsegments time downstream calls. With ADOT, span attributes arrive in X-Ray as metadata unless the collector's `awsxray` exporter lists them in `indexed_attributes` (or sets `index_all_attributes: true`), which turns them into annotations.
+
 ```python
 import os
 import time

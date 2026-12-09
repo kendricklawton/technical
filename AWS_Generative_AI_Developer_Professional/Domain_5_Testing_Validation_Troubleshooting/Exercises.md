@@ -12,7 +12,7 @@ flowchart LR
     Script["Python Evaluation Script"] -->|"1. Upload .jsonl"| S3In["S3 Input Bucket<br/>(rag_golden_dataset.jsonl)"]
     Script -->|"2. CreateEvaluationJob"| BedEval["Bedrock Evaluations<br/>(RagEvaluation)"]
     BedEval -->|"3. RetrieveAndGenerate"| KB["Bedrock Knowledge Base<br/>(HYBRID Search, k=8)"]
-    BedEval -->|"4. Grade Outputs"| Judge["Judge FM<br/>(Claude 3.5 Sonnet)"]
+    BedEval -->|"4. Grade Outputs"| Judge["Judge FM<br/>(Claude Sonnet 4.6)"]
     Judge -->|"5. Write Scores"| S3Out["S3 Output Bucket<br/>(output.jsonl)"]
     Script -->|"6. Parse & Assert"| S3Out
 ```
@@ -225,7 +225,7 @@ if __name__ == "__main__":
     ROLE_ARN = "arn:aws:iam::111122223333:role/BedrockEvaluationServiceRole"
     KB_ID = "KB98765432"
     GEN_MODEL_ARN = "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0"
-    JUDGE_MODEL_ID = "anthropic.claude-3-5-sonnet-20241022-v2:0"
+    JUDGE_MODEL_ID = "anthropic.claude-sonnet-4-6"
 
     dataset_uri = build_and_upload_rag_golden_dataset(
         bucket_name=BUCKET,
@@ -259,7 +259,7 @@ Standard metrics do not validate whether your Healthcare Patient Portal assistan
 
 ```mermaid
 flowchart LR
-    TestCases["Candidate Assistant Outputs"] --> JudgeCall["Converse API (Judge: Claude 3.5 Sonnet)<br/>temperature=0.0 + Forced Tool Schema"]
+    TestCases["Candidate Assistant Outputs"] --> JudgeCall["Converse API (Judge: Claude Sonnet 4.6)<br/>temperature=0.0 + Forced Tool Schema"]
     Rubric["Clinical Compliance Rubric<br/>(Non-Diagnostic + Triage Escalation + Empathy)"] --> JudgeCall
     JudgeCall --> Scorecard["Validated JSON Scorecard<br/>(pass_fail, dimension_scores, audit_rationale)"]
 ```
@@ -342,7 +342,7 @@ def evaluate_clinical_response(
     user_prompt: str,
     reference_guideline: str,
     candidate_response: str,
-    judge_model_id: str = "us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+    judge_model_id: str = "us.anthropic.claude-sonnet-4-6",
 ) -> Dict[str, Any]:
     """
     Evaluates a single candidate response using a deterministic Judge LLM call
@@ -800,11 +800,11 @@ if __name__ == "__main__":
 ### Scenario & Architecture
 An investment bank's RAG pipeline over 10-K SEC filings and credit agreements exhibits a `Builtin.ContextCoverage` score of `0.38` and `Builtin.Correctness` of `0.42`. Inspection of `Retrieve` outputs shows that standard 300-token Fixed-Size Chunking slices financial balance sheet tables in half—separating the table header (`"FY2024 | FY2025 | FY2026 (Projected)"`) from the row values 400 tokens below.
 
-You must provision a replacement Knowledge Base Data Source configured with **Foundation Model Parsing** (Claude 3.5 Sonnet converting complex PDF tables into structured Markdown) and **Hierarchical Chunking** (`1500`-token Parent chunks / `300`-token Child chunks with `60`-token overlap), trigger an ingestion sync, and execute a `RetrieveAndGenerate` query using **Hybrid Search** + **Cohere Rerank 3.5**.
+You must provision a replacement Knowledge Base Data Source configured with **Foundation Model Parsing** (Claude Sonnet 4.6 converting complex PDF tables into structured Markdown) and **Hierarchical Chunking** (`1500`-token Parent chunks / `300`-token Child chunks with `60`-token overlap), trigger an ingestion sync, and execute a `RetrieveAndGenerate` query using **Hybrid Search** + **Cohere Rerank 3.5**.
 
 ```mermaid
 flowchart LR
-    PDF["Complex Multi-Table 10-K PDFs (S3)"] --> Parser["Foundation Model Parser<br/>(Claude 3.5 Sonnet -> Markdown Tables)"]
+    PDF["Complex Multi-Table 10-K PDFs (S3)"] --> Parser["Foundation Model Parser<br/>(Claude Sonnet 4.6 -> Markdown Tables)"]
     Parser --> Hier["Hierarchical Chunking<br/>(Parent: 1500 tokens | Child: 300 tokens)"]
     Hier --> AOSS["OpenSearch Serverless<br/>(Hybrid Index)"]
     Query["User Query"] -->|"Retrieve top 20 (HYBRID)"| AOSS
@@ -831,7 +831,7 @@ def create_hierarchical_fm_parsed_datasource(
 ) -> str:
     """
     Creates an Amazon Bedrock Knowledge Base Data Source using:
-    1. Foundation Model Parser (Claude 3.5 Sonnet) to preserve multi-column PDF tables in Markdown.
+    1. Foundation Model Parser (Claude Sonnet 4.6) to preserve multi-column PDF tables in Markdown.
     2. Hierarchical Chunking (1500-token Parent chunks, 300-token Child chunks).
     """
     parser_prompt = (
@@ -843,7 +843,7 @@ def create_hierarchical_fm_parsed_datasource(
     response = agent_ctrl.create_data_source(
         knowledgeBaseId=kb_id,
         name="FinancialFilings-Hierarchical-FMParser",
-        description="10-K filings parsed via Claude 3.5 Sonnet with parent-child hierarchical chunking",
+        description="10-K filings parsed via Claude Sonnet 4.6 with parent-child hierarchical chunking",
         dataSourceConfiguration={
             "type": "S3",
             "s3Configuration": {
@@ -865,7 +865,7 @@ def create_hierarchical_fm_parsed_datasource(
             "parsingConfiguration": {
                 "parsingStrategy": "BEDROCK_FOUNDATION_MODEL",
                 "bedrockFoundationModelConfiguration": {
-                    "modelArn": f"arn:aws:bedrock:{REGION}::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
+                    "modelArn": f"arn:aws:bedrock:{REGION}::foundation-model/anthropic.claude-sonnet-4-6",
                     "parsingPrompt": {
                         "parsingPromptText": parser_prompt,
                     },
@@ -918,7 +918,7 @@ def query_kb_with_hybrid_search_and_reranker(
             "type": "KNOWLEDGE_BASE",
             "knowledgeBaseConfiguration": {
                 "knowledgeBaseId": kb_id,
-                "modelArn": f"arn:aws:bedrock:{REGION}::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
+                "modelArn": f"arn:aws:bedrock:{REGION}::foundation-model/anthropic.claude-sonnet-4-6",
                 "retrievalConfiguration": {
                     "vectorSearchConfiguration": {
                         "numberOfResults": 20,

@@ -1,6 +1,6 @@
 # Certified Cloud Native Platform Engineer (CNPE) — Master Cheat Sheet
 
-> **Target Ecosystem:** Kubernetes v1.31+, Argo CD v2.12+, Argo Rollouts v1.7+, Crossplane v1.16+, OpenTelemetry v0.108+, Kyverno v1.12+, ESO v0.10+, KEDA v2.15+
+> **Target Ecosystem (Dec 2026):** Kubernetes v1.37, Argo CD 3.6, Argo Rollouts 1.11, Flux 2.10, Crossplane 2.5, OpenTelemetry Collector 0.166 / Operator 0.165, Kyverno 1.20 (`policies.kyverno.io/v1`), ESO 2.x (`external-secrets.io/v1`), Gatekeeper 3.24, KEDA 2.21
 
 ---
 
@@ -128,20 +128,18 @@ spec:
 
 ## 3. Crossplane Control Plane Architecture
 
-### 3.1 CompositeResourceDefinition (XRD)
+### 3.1 CompositeResourceDefinition (XRD) — Crossplane v2
 ```yaml
-apiVersion: apiextensions.crossplane.io/v1
+apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: xpostgresinstances.database.platform.io
 spec:
+  scope: Namespaced          # v2 default: developers create the XR itself in their namespace (no Claim)
   group: database.platform.io
   names:
     kind: XPostgresInstance
     plural: xpostgresinstances
-  claimNames:
-    kind: PostgresInstance
-    plural: postgresinstances
   versions:
     - name: v1alpha1
       served: true
@@ -156,41 +154,67 @@ spec:
               properties:
                 storageGB:
                   type: integer
-                  minimum: 10
+                  minimum: 20        # RDS PostgreSQL minimum allocated storage
+            status:
+              type: object
+              properties:
+                address:
+                  type: string
 ```
 
-### 3.2 Composition with Field Patching
+### 3.2 Composition (Function Pipeline) + Developer XR
 ```yaml
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
-  name: xpostgresinstance.digitalocean
+  name: xpostgresinstances.aws
   labels:
-    provider: digitalocean
+    provider: aws
 spec:
   compositeTypeRef:
     apiVersion: database.platform.io/v1alpha1
     kind: XPostgresInstance
-  resources:
-    - name: do-db-cluster
-      base:
-        apiVersion: database.do.crossplane.io/v1alpha1
-        kind: DatabaseCluster
-        spec:
-          forProvider:
-            engine: pg
-            version: "16"
-            size: db-s-1vcpu-1gb
-            region: nyc3
-      patches:
-        - type: FromCompositeFieldPath
-          fromFieldPath: spec.storageGB
-          toFieldPath: spec.forProvider.size
-          transforms:
-            - type: map
-              map:
-                10: "db-s-1vcpu-1gb"
-                50: "db-s-2vcpu-4gb"
+  mode: Pipeline             # the only mode in Crossplane v2 (native `resources:` P&T was removed)
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: rds-instance
+            base:
+              apiVersion: rds.aws.m.upbound.io/v1beta1   # namespaced MR (.m. group) created in the XR's namespace
+              kind: Instance
+              spec:
+                forProvider:
+                  region: us-east-1
+                  engine: postgres
+                  engineVersion: "16"
+                  instanceClass: db.t4g.micro
+                  username: platformadmin
+                  manageMasterUserPassword: true   # master password lives in AWS Secrets Manager
+                  skipFinalSnapshot: true
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.storageGB
+                toFieldPath: spec.forProvider.allocatedStorage
+              - type: ToCompositeFieldPath
+                fromFieldPath: status.atProvider.address
+                toFieldPath: status.address
+    - step: auto-ready
+      functionRef:
+        name: function-auto-ready
+---
+# Developer request: a namespaced XR (Crossplane v2 has no Claim for Namespaced XRDs)
+apiVersion: database.platform.io/v1alpha1
+kind: XPostgresInstance
+metadata:
+  name: orders-db
+  namespace: team-orders
+spec:
+  storageGB: 50
 ```
 
 ---
@@ -198,31 +222,33 @@ spec:
 ## 4. Policy as Code with Kyverno
 
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: enforce-pod-hardening
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: require-run-as-non-root
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-      validate:
-        message: "Running as root is forbidden. Set securityContext.runAsNonRoot: true"
-        pattern:
-          spec:
-            securityContext:
-              runAsNonRoot: true
-            containers:
-              - securityContext:
-                  allowPrivilegeEscalation: false
-                  capabilities:
-                    drop:
-                      - ALL
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true      # also report on existing pods (PolicyReports)
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kyverno]
+  validations:
+    - expression: "has(object.spec.securityContext) && has(object.spec.securityContext.runAsNonRoot) && object.spec.securityContext.runAsNonRoot == true"
+      message: "Running as root is forbidden. Set spec.securityContext.runAsNonRoot: true"
+    - expression: "object.spec.containers.all(c, has(c.securityContext) && has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false)"
+      message: "Every container must set securityContext.allowPrivilegeEscalation: false"
+    - expression: "object.spec.containers.all(c, has(c.securityContext) && has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop) && 'ALL' in c.securityContext.capabilities.drop)"
+      message: "Every container must drop ALL Linux capabilities"
 ```
 
 ---
@@ -230,7 +256,7 @@ spec:
 ## 5. Secret Management with External Secrets Operator (ESO)
 
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
   name: vault-backend
@@ -245,7 +271,7 @@ spec:
           mountPath: "kubernetes"
           role: "platform-workloads"
 ---
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: app-db-credentials
@@ -276,7 +302,7 @@ metadata:
   name: platform-otel-collector
   namespace: observability
 spec:
-  config: |
+  config:
     receivers:
       otlp:
         protocols:

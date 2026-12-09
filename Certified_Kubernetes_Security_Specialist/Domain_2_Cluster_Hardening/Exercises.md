@@ -236,9 +236,9 @@ kubectl label node node01 node-restriction.kubernetes.io/pci-compliance=false --
 ## Lab 6: Zero-Downtime Worker Node Security Upgrade (`kubeadm`)
 
 ### Scenario
-A critical CVE has been disclosed in Kubernetes `v1.31.0`. The control plane (`controlplane`) has already been upgraded to `v1.31.1`, while worker node `node01` is still running `v1.31.0`.
+A critical CVE has been disclosed in Kubernetes `v1.37.1`. The control plane (`controlplane`) has already been upgraded to the patched `v1.37.2`, while worker node `node01` is still running `v1.37.1`. (A patch upgrade stays inside the `v1.37` apt channel, so no repository change is needed.)
 1. Safely drain `node01` of all workloads (ignoring DaemonSets and deleting local emptyDir data).
-2. Upgrade `kubeadm`, the node configuration, `kubelet`, and `kubectl` on `node01` to `v1.31.1` (`1.31.1-1.1`).
+2. Upgrade `kubeadm`, the node configuration, `kubelet`, and `kubectl` on `node01` to `v1.37.2` (`1.37.2-1.1`).
 3. Restart `kubelet` and uncordon `node01` so it is `Ready` and schedulable.
 
 ### Step-by-Step Solution
@@ -251,9 +251,9 @@ kubectl drain node01 --ignore-daemonsets --delete-emptydir-data
 ssh node01 << 'EOF'
 apt-get update
 apt-mark unhold kubeadm kubelet kubectl
-apt-get install -y kubeadm=1.31.1-1.1
+apt-get install -y kubeadm=1.37.2-1.1
 kubeadm upgrade node
-apt-get install -y kubelet=1.31.1-1.1 kubectl=1.31.1-1.1
+apt-get install -y kubelet=1.37.2-1.1 kubectl=1.37.2-1.1
 apt-mark hold kubeadm kubelet kubectl
 systemctl daemon-reload
 systemctl restart kubelet

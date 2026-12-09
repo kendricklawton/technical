@@ -465,7 +465,7 @@ Route 53 supports three types of Health Checks:
 > *   If you rely on a **CloudWatch Alarm Health Check** (or change Route 53 records via the Route 53 API `ChangeResourceRecordSets`) to fail over away from `us-east-1` during a major `us-east-1` control-plane outage, **the failover can fail or stall** because the control plane that reads CloudWatch Alarms or updates DNS records is itself hosted in `us-east-1`!
 > *   **How to Survive a Complete `us-east-1` Outage:**
 >     1. Use **Route 53 Endpoint Health Checks** (which execute on the distributed **Data Plane** across global locations and continue functioning even if the `us-east-1` control plane is impaired), **OR**
->     2. Use **Amazon Route 53 Application Recovery Controller (ARC) Routing Controls** (hosted on 5 independent Regional data-plane cluster endpoints).
+>     2. Use **Amazon Application Recovery Controller (ARC) Routing Controls** (hosted on 5 independent Regional data-plane cluster endpoints).
 
 ---
 
@@ -508,7 +508,7 @@ Every VPC has an implicit Route 53 Resolver at `VPC_CIDR_BASE + 2` (or `169.254.
 
 ---
 
-### 3.4 Route 53 Application Recovery Controller (ARC)
+### 3.4 Amazon Application Recovery Controller (ARC)
 
 ARC is purpose-built for mission-critical Tier-0 workloads requiring deterministic, control-plane-independent disaster recovery.
 
@@ -824,7 +824,7 @@ DOP-C02 frequently tests how to **continuously validate resilience assumptions**
 2.  **Trap: Enabling S3 CRR and Expecting Existing Objects to Replicate Automatically.**
     *   *Fact:* S3 Replication only replicates objects written **after** the replication rule is created. To replicate historical objects, you **must** create an **S3 Batch Replication** job.
 3.  **Trap: Using Route 53 CloudWatch Alarm Health Checks in `us-east-1` for Multi-Region Failover.**
-    *   *Fact:* Because the Route 53 Control Plane resides in `us-east-1`, modifying DNS records via API or evaluating CloudWatch Alarm state via control plane during a `us-east-1` regional impairment is unreliable. Use **Route 53 Application Recovery Controller (ARC) Routing Controls** (data plane) or **Endpoint Health Checks**.
+    *   *Fact:* Because the Route 53 Control Plane resides in `us-east-1`, modifying DNS records via API or evaluating CloudWatch Alarm state via control plane during a `us-east-1` regional impairment is unreliable. Use **Amazon Application Recovery Controller (ARC) Routing Controls** (data plane) or **Endpoint Health Checks**.
 4.  **Trap: Scaling SQS Workers on `ApproximateNumberOfMessagesVisible` with Target Tracking.**
     *   *Fact:* Always divide `ApproximateNumberOfMessagesVisible` by `GroupInServiceInstances` (**Backlog Per Instance**) so the metric scales proportionally with fleet size.
 5.  **Trap: ASG Scale-In Terminating Active Batch Workers Despite Deregistration Delay.**
@@ -900,15 +900,15 @@ When an enterprise operates a centralized Private Hosted Zone (e.g., `corp.inter
      ```
   3. *(Optional Clean-Up):* Account A can delete the authorization via `delete-vpc-association-authorization` after association; existing resolution remains fully active.
 
-### 7.2 Sub-Second Multi-Region Failover: Route 53 ARC Routing Controls vs DNS TTL
+### 7.2 Sub-Second Multi-Region Failover: ARC Routing Controls vs DNS TTL
 
 Traditional DNS-based disaster recovery fails to achieve low RTOs ($\le 10\text{ seconds}$) due to public DNS caching:
 - Even if a Route 53 record has a TTL of 60 seconds, recursive ISP resolvers, corporate proxies, and mobile operating systems cache DNS answers for 5–15 minutes, delaying regional cutover.
-- **Route 53 Application Recovery Controller (ARC) Routing Controls:**
+- **Amazon Application Recovery Controller (ARC) Routing Controls:**
   - Highly available, 5-region independent control planes that manage simple on/off routing switches.
   - Paired with **AWS Global Accelerator**: Global Accelerator advertises two static Anycast IP addresses at the AWS edge.
   - When ARC routing controls toggle, Global Accelerator updates Anycast BGP routing across the AWS global backbone within **under a few seconds**, completely bypassing client DNS resolver TTLs and ISP caches.
-- **Route 53 ARC Readiness Checks:**
+- **ARC Readiness Checks:**
   - Continuously audits standby region capacity, Auto Scaling limits, and AWS service quotas against primary workloads before an emergency occurs, alerting when standby cells drift out of readiness.
 
 ### 7.3 Eliminating EBS Initialization Latency with Fast Snapshot Restore (FSR)

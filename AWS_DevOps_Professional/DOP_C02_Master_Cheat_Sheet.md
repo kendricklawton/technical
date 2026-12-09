@@ -23,14 +23,14 @@
 - **Domain 3: Resilient Cloud Solutions**
   - **Weight:** **15%**
   - **Core AWS Services:** EC2 Auto Scaling (Lifecycle Hooks, Warm Pools, Mixed Instances), ALB/NLB/GWLB, Route 53 & ARC, RDS Multi-AZ Instance vs Cluster, RDS Proxy, Aurora Global DB, DynamoDB Global Tables, S3 CRR/RTC/MRAP, AWS DRS
-  - **High-Frequency Exam Scenarios:** ASG `Terminating:Wait` hook -> EventBridge -> SSM/Lambda -> `CompleteLifecycleAction`; Route 53 ARC Routing Control (data plane 5-cluster quorum) vs Readiness Check; Aurora Global Managed Failover (`RPO=0`) vs Unplanned Failover (`RPO<1s`).
+  - **High-Frequency Exam Scenarios:** ASG `Terminating:Wait` hook -> EventBridge -> SSM/Lambda -> `CompleteLifecycleAction`; ARC Routing Control (data plane 5-cluster quorum) vs Readiness Check; Aurora Global Managed Failover (`RPO=0`) vs Unplanned Failover (`RPO<1s`).
 - **Domain 4: Monitoring & Logging**
   - **Weight:** **15%**
   - **Core AWS Services:** CloudWatch (Metrics, Unified Agent, EMF, Alarms, Composite Alarms, Metric Streams, Logs, Metric/Subscription Filters, Logs Insights, Data Protection, Contributor Insights, Synthetics), CloudTrail, X-Ray, ADOT, VPC Flow Logs
   - **High-Frequency Exam Scenarios:** CloudWatch Unified Agent `procstat` + `append_dimensions` + `aggregation_dimensions`; Cross-account Logs Destination (`put-destination`) to Kinesis; X-Ray indexed **Annotations** vs unindexed **Metadata**; VPC Flow Logs v5 `pkt-srcaddr`/`pkt-dstaddr` across TGW/NAT.
 - **Domain 5: Incident & Event Response**
   - **Weight:** **14%**
-  - **Core AWS Services:** EventBridge (Buses, Rules, Input Transformer, Archive/Replay, Global Endpoints, Pipes), SSM Incident Manager, AWS Chatbot, SSM Automation, AWS Config Remediations, Step Functions Forensics, AWS Health, AWS FIS
+  - **Core AWS Services:** EventBridge (Buses, Rules, Input Transformer, Archive/Replay, Global Endpoints, Pipes), SSM Incident Manager, Amazon Q Developer in chat applications, SSM Automation, AWS Config Remediations, Step Functions Forensics, AWS Health, AWS FIS
   - **High-Frequency Exam Scenarios:** GuardDuty finding -> EventBridge -> Step Functions EC2 isolation (`DetachInstances` without decrementing capacity + Quarantine SG + EBS Snapshot); Config + SSM Automation; Spot 2-min interruption + Rebalance Recommendation; FIS with CloudWatch Alarm Stop Condition.
 - **Domain 6: Security & Compliance**
   - **Weight:** **17%**
@@ -217,7 +217,7 @@ Whenever a CodePipeline in **Account A** deploys to **Account B** and fails with
 
 - **Standard Route 53 Health Checks + DNS Failover**:
   - Relies on the Route 53 **Control Plane** (hosted in `us-east-1`) when updating DNS records or evaluating CloudWatch Alarms in `us-east-1`.
-- **Route 53 Application Recovery Controller (ARC)**:
+- **Amazon Application Recovery Controller (ARC)**:
   - **Readiness Check (Control Plane)**: Audits quotas, capacity, ASG sizes, and configuration parity across regions *before* a disaster occurs.
   - **Routing Control (Data Plane)**: Provides 5 globally distributed, quorum-based cluster endpoints. Toggling a Routing Control (`On`/`Off`) updates Route 53 health check states entirely via the **Data Plane** — meaning it works even if the `us-east-1` control plane is completely unreachable!
   - **Safety Rules**: Prevent operator errors during chaos (e.g., an `AssertionRule` ensuring at least 1 region's routing control remains `On` so you never blackhole both regions simultaneously).
@@ -469,7 +469,7 @@ When an exam question asks how to respond to a compromised EC2 instance in an Au
 11. **"Ensure zero-downtime database password rotation for an application that caches connection pools"** > Use **AWS Secrets Manager** with the **Alternating Users (`2-user`) rotation strategy** and/or **Amazon RDS Proxy**.
 12. **"Capture memory dumps or application logs from EC2 instances in an Auto Scaling Group before they terminate on scale-in"** > Configure an ASG **`Terminating:Wait` Lifecycle Hook** > EventBridge rule (`EC2 Instance-terminate Lifecycle Action`) > SSM Run Command / Automation > `CompleteLifecycleAction`.
 13. **"Speed up Auto Scaling out from 8 minutes to 30 seconds for an application with heavy boot-time initialization"** > Configure an **EC2 Auto Scaling Warm Pool** (with instances pre-initialized in `Stopped`, `Running`, or `Hibernated` state) rather than just baking an AMI if runtime state initialization is still slow.
-14. **"Fail over multi-region DNS traffic even if the `us-east-1` Route 53 control plane is experiencing a service disruption"** > Use **Amazon Route 53 Application Recovery Controller (ARC) Routing Controls** hosted on the 5 regional data-plane cluster endpoints.
+14. **"Fail over multi-region DNS traffic even if the `us-east-1` Route 53 control plane is experiencing a service disruption"** > Use **Amazon Application Recovery Controller (ARC) Routing Controls** hosted on the 5 regional data-plane cluster endpoints.
 15. **"Perform a planned quarterly DR fail-over test of an Amazon Aurora Global Database with zero data loss (`RPO = 0`)"** > Use **Aurora Global Database Managed Planned Failover (`FailoverGlobalCluster`)**, which waits for secondary storage to catch up completely and preserves the replication topology.
 16. **"Identify which specific DynamoDB partition key is causing `ProvisionedThroughputExceededException` throttling"** > Enable **CloudWatch Contributor Insights for DynamoDB**.
 17. **"Mask credit card numbers and SSNs written to CloudWatch Logs before developers can view them"** > Apply a **CloudWatch Logs Data Protection Policy** (Account-level or Log Group-level); only IAM principals granted `logs:Unmask` can view unmasked data.
@@ -498,7 +498,7 @@ When an exam question asks how to respond to a compromised EC2 instance in an Au
 40. **"Host private internal npm and PyPI packages securely while transparently caching external packages from npmjs.com and PyPI"** > Use **AWS CodeArtifact** with an **External Connection** to the public repository and configure upstream repository relationships.
 41. **"Prevent Auto Scaling thrashing when an application takes 10 minutes to stabilize after scaling out"** > Adjust the **Scale-Out Cooldown** (or step adjustment metric aggregation interval) or use **Target Tracking Scaling Policies** with appropriate metric pre-warming.
 42. **"Process millions of S3 objects concurrently in serverless workflows without hitting Lambda concurrency limits or Step Functions execution history limits"** > Use **AWS Step Functions Distributed Map** in `Distributed` mode with high concurrency (up to 10,000 parallel executions).
-43. **"Stream near-real-time CloudWatch metrics to an external observability tool (Datadog/Splunk) with sub-2-minute latency"** > Configure **CloudWatch Metric Streams** with **Amazon Kinesis Data Firehose**.
+43. **"Stream near-real-time CloudWatch metrics to an external observability tool (Datadog/Splunk) with sub-2-minute latency"** > Configure **CloudWatch Metric Streams** with **Amazon Data Firehose**.
 44. **"Receive proactive notifications when underlying AWS hardware degradation or regional service issues impact your specific EC2/RDS resources"** > Deploy the **AWS Health Aware (AHA)** solution ingesting AWS Health events via EventBridge into Slack, Teams, or PagerDuty.
 45. **"Route global DNS users to the closest healthy AWS region while balancing capacity and shifting traffic dynamically via administrative bias"** > Use **Amazon Route 53 Geoproximity Routing** via **Traffic Flow** and adjust routing biases.
 46. **"Detect failed ECS container task deployments automatically and revert to the previous task definition revision without manual operator action"** > Enable the **Amazon ECS Deployment Circuit Breaker** with **Rollback** (`enable: true, rollback: true`).

@@ -2,7 +2,7 @@
 
 **Time Limit:** 120 Minutes  
 **Passing Score:** 70% (Score Target: $\ge 80\%$)  
-**Topology:** Kubernetes v1.31+, Argo CD, Argo Rollouts, Crossplane, Kyverno, ESO, OpenTelemetry, KEDA  
+**Topology:** Kubernetes v1.37, Argo CD 3.x, Argo Rollouts, Flux, Crossplane v2 (namespaced XRs), Kyverno 1.20 (`policies.kyverno.io/v1`), ESO (`external-secrets.io/v1`), OpenTelemetry Operator, KEDA, Gateway API, Cilium  
 **Format:** 15 Real-World Hands-On Platform Engineering Tasks with Full Solution Manifests & Verification Commands
 
 ---
@@ -12,7 +12,7 @@
 **Requirements:**
 1. Define a `Composition` named `s3-storage-composition`.
 2. Composite Type Ref: group `storage.platform.io`, kind `XObjectStorage`.
-3. Provision managed resource `Bucket` from `s3.aws.upbound.io/v1beta1`.
+3. Provision the namespaced managed resource `Bucket` from `s3.aws.m.upbound.io/v1beta1` using a function pipeline (`function-patch-and-transform`).
 4. Patch `spec.bucketName` from the composite resource to the S3 bucket's external name.
 
 **Solution:**
@@ -27,18 +27,29 @@ spec:
   compositeTypeRef:
     apiVersion: storage.platform.io/v1alpha1
     kind: XObjectStorage
-  resources:
-    - name: s3-bucket
-      base:
-        apiVersion: s3.aws.upbound.io/v1beta1
-        kind: Bucket
-        spec:
-          forProvider:
-            region: us-east-1
-      patches:
-        - type: FromCompositeFieldPath
-          fromFieldPath: spec.bucketName
-          toFieldPath: metadata.annotations[crossplane.io/external-name]
+  mode: Pipeline             # the only mode in Crossplane v2 (native `resources:` P&T was removed)
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: s3-bucket
+            base:
+              apiVersion: s3.aws.m.upbound.io/v1beta1
+              kind: Bucket
+              spec:
+                forProvider:
+                  region: us-east-1
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.bucketName
+                toFieldPath: metadata.annotations[crossplane.io/external-name]
+    - step: auto-ready
+      functionRef:
+        name: function-auto-ready
 ```
 
 ---
@@ -104,27 +115,38 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
 metadata:
   name: mutate-pod-security
 spec:
-  rules:
-    - name: inject-security-context
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: [staging]
-      mutate:
-        patchStrategicMerge:
-          spec:
-            securityContext:
-              +(runAsNonRoot): true
-            containers:
-              - (name): "*"
-                securityContext:
-                  +(allowPrivilegeEscalation): false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: staging
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        # ?. and orValue() keep any value the developer set and only fill in omitted fields
+        expression: >-
+          Object{
+            spec: Object.spec{
+              securityContext: Object.spec.securityContext{
+                runAsNonRoot: object.spec.?securityContext.?runAsNonRoot.orValue(true)
+              },
+              containers: object.spec.containers.map(c, Object.spec.containers{
+                name: c.name,
+                securityContext: Object.spec.containers.securityContext{
+                  allowPrivilegeEscalation: c.?securityContext.?allowPrivilegeEscalation.orValue(false)
+                }
+              })
+            }
+          }
 ```
 
 ---
@@ -172,7 +194,7 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: SecretStore
 metadata:
   name: aws-secrets-store
@@ -224,13 +246,13 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: opentelemetry.io/v1alpha1
+apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
   name: otel-spanmetrics
   namespace: observability
 spec:
-  config: |
+  config:
     receivers:
       otlp:
         protocols:
@@ -325,28 +347,45 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
 metadata:
   name: generate-default-deny-netpol
 spec:
-  rules:
-    - name: create-default-deny
-      match:
-        any:
-          - resources:
-              kinds: [Namespace]
-      generate:
-        apiVersion: networking.k8s.io/v1
-        kind: NetworkPolicy
-        name: default-deny-ingress
-        namespace: "{{request.object.metadata.name}}"
-        synchronize: true
-        data:
+  evaluation:
+    synchronize:
+      enabled: true      # Kyverno reverts edits to, and re-creates deletions of, the generated object
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [namespaces]
+  generate:
+    - template:
+        interpolate: cel   # evaluates ((...)) placeholders as CEL before the YAML is parsed
+        value: |
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: default-deny-ingress
+            namespace: ((object.metadata.name))
           spec:
             podSelector: {}
             policyTypes:
               - Ingress
+---
+# The Kyverno background controller creates the downstream objects, so it needs RBAC for them
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:background-controller:networkpolicies
+  labels:
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+rules:
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [create, update, patch, delete, get, list, watch]
 ```
 
 ---
@@ -446,12 +485,16 @@ spec:
 ---
 
 ### Task 15: Crossplane Managed Resource ProviderConfig (Weight: 6%)
-**Scenario:** Configure a Crossplane `ProviderConfig` for AWS referencing an in-cluster Kubernetes secret containing the AWS credentials.
+**Scenario:** Configure the default AWS provider configuration for Crossplane v2 namespaced managed resources, referencing an in-cluster Kubernetes Secret that contains the AWS credentials.
 
 **Solution:**
+Namespaced MRs (`*.aws.m.upbound.io`) default to `providerConfigRef: {kind: ClusterProviderConfig, name: default}`, so the cluster-wide object below serves every tenant namespace. A namespaced `ProviderConfig` (same API group) can override it per namespace. The legacy `aws.upbound.io/v1beta1 ProviderConfig` only serves the old cluster-scoped MRs.
+```bash
+kubectl create secret generic aws-creds -n crossplane-system --from-file=credentials=./aws-credentials.ini
+```
 ```yaml
-apiVersion: aws.upbound.io/v1beta1
-kind: ProviderConfig
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
 metadata:
   name: default
 spec:

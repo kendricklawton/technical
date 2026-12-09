@@ -137,12 +137,12 @@
   ```bash
   terraform state list                                    # List all tracked resource addresses
   terraform state show 'aws_subnet.private["us-east-1a"]' # Inspect single resource state attributes
-  terraform state mv <source> <dest>                      # Imperatively rename/move address in state
-  terraform state rm <addr>                               # Orphan resource from state (does not destroy)
+  terraform state mv 'aws_instance.web' 'aws_instance.app' # Imperatively rename/move address in state (prefer a moved block)
+  terraform state rm 'aws_instance.legacy'                # Orphan resource from state, no destroy (prefer a removed block)
   terraform state pull > backup.tfstate                   # Download raw state JSON to stdout
   terraform state push backup.tfstate                     # Upload state JSON (checks lineage & serial)
   terraform state replace-provider hashicorp/aws registry.internal.corp/aws/aws
-  terraform force-unlock <LOCK_ID>                        # Break orphaned state lock after crash
+  terraform force-unlock 9db590f1-b6fe-c5f2-2678-8804f089deba  # Lock ID from the error; break orphaned lock after crash
   ```
 
 ---

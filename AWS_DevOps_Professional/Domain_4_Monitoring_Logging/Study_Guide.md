@@ -211,7 +211,7 @@ Allows querying up to **500 metrics** and applying mathematical functions (`SUM`
 #### 1. CloudWatch Metric Streams
 *   **The Problem:** Third-party APM tools (Datadog, Splunk, Dynatrace, New Relic, Sumo Logic) polling the `GetMetricData` / `GetMetricStatistics` APIs every minute across thousands of resources incur huge API bills and 2–5 minute ingestion delays.
 *   **The Solution — CloudWatch Metric Streams:**
-    *   Continuously pushes near real-time CloudWatch metrics (**OpenTelemetry 1.0.0** binary format or **JSON** format) directly into **Amazon Data Firehose (Kinesis Data Firehose)**.
+    *   Continuously pushes near real-time CloudWatch metrics (**OpenTelemetry 1.0.0** binary format or **JSON** format) directly into **Amazon Data Firehose (formerly Kinesis Data Firehose)**.
     *   Firehose delivers the stream directly to **S3** (for low-cost long-term retention / Athena analytics) or third-party HTTP endpoints (Datadog/Splunk/Dynatrace) with built-in S3 backup for failed deliveries.
     *   Supports **Namespace / Metric Name Include or Exclude Filters** to control cost.
 
@@ -278,7 +278,7 @@ Stream real-time log events from a Log Group to a destination for custom process
 *   **Quota:** Up to **2 Subscription Filters per Log Group**.
 *   **Supported Destinations (4 Total):**
     1.  **Amazon Kinesis Data Streams** (high-throughput custom real-time stream processing)
-    2.  **Amazon Data Firehose (Kinesis Data Firehose)** (near real-time buffered delivery to S3, Redshift, OpenSearch, Splunk, Datadog; **auto-compresses with GZIP**)
+    2.  **Amazon Data Firehose (formerly Kinesis Data Firehose)** (near real-time buffered delivery to S3, Redshift, OpenSearch, Splunk, Datadog; **auto-compresses with GZIP**)
     3.  **AWS Lambda** (lightweight serverless transformation/alerting; **Note:** CloudWatch Logs sends payload to Lambda as **Base64-encoded, GZIP-compressed JSON** under `event['awslogs']['data']`!)
     4.  **Amazon OpenSearch Service** (streams via an AWS-managed Lambda function).
 
@@ -723,8 +723,8 @@ To satisfy GDPR, HIPAA, and PCI-DSS compliance without building custom Lambda sc
 In synchronous HTTP communication, `X-Amzn-Trace-Id` headers propagate automatically through load balancers and API Gateways. However, in asynchronous architectures:
 - **The SQS/SNS Trace Gap:** When a producer publishes to SQS or SNS, the trace segment terminates unless context is explicitly forwarded.
 - **`AWSTraceHeader` Attribute:**
-  - The producer application extracts the current trace header from the active X-Ray segment and injects it into the SQS message attributes with the reserved key **`AWSTraceHeader`** (or uses an X-Ray SDK client interceptor that handles this automatically).
-  - When the consumer worker polls SQS, it extracts `AWSTraceHeader` and passes it to the X-Ray SDK when initializing the worker subsegment.
+  - The producer sends the current trace header as the SQS **message system attribute** **`AWSTraceHeader`** (`MessageSystemAttributes`, not a custom message attribute). Instrumented SQS clients (ADOT/OpenTelemetry, or the maintenance-mode X-Ray SDKs) set it automatically.
+  - The consumer requests `AWSTraceHeader` in `ReceiveMessage` (`MessageSystemAttributeNames`) and starts its processing span or segment from that trace context.
   - This preserves an unbroken, continuous transaction trace across asynchronous queue boundaries on the X-Ray Service Map.
 
 ### 7.4 Dynamic Metric Math Aggregation via `SEARCH()` for Ephemeral Containers

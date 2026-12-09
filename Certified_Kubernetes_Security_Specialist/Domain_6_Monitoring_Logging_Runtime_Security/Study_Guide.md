@@ -218,17 +218,19 @@ When a container is suspected of compromise, SRE and security engineers must inv
 crictl ps | grep suspicious-pod
 
 # 2. Inspect container process PID on the host
-crictl inspect <CONTAINER_ID> | jq .info.pid
+CID=$(crictl ps --name suspicious -q | head -1)
+PID=$(crictl inspect "$CID" | jq .info.pid)
 
 # 3. Inspect running processes inside the container namespace from host
-ps -ef | grep <PID>
+ps -fp "$PID"
+ps -ef --forest | grep -A3 "^[^ ]* *$PID "
 
 # 4. Inspect file descriptor and executable path
-ls -l /proc/<PID>/exe
-cat /proc/<PID>/cmdline
+ls -l /proc/"$PID"/exe
+tr '\0' ' ' < /proc/"$PID"/cmdline; echo
 
 # 5. Extract dropped malware executable directly from the host filesystem
-cp /proc/<PID>/exe /tmp/forensic-evidence-binary
+cp /proc/"$PID"/exe /tmp/forensic-evidence-binary
 ```
 
 ### 3.2 Isolating Compromised Pods

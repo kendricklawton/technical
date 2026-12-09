@@ -60,13 +60,15 @@ kubectl rollout status deploy/catalog-web -n ecommerce
 
 #### 2. Upgrade to `nginx:1.26.2`
 ```bash
-kubectl set image deploy/catalog-web nginx=nginx:1.26.2 -n ecommerce --record
+kubectl set image deploy/catalog-web nginx=nginx:1.26.2 -n ecommerce
+kubectl annotate deploy/catalog-web -n ecommerce kubernetes.io/change-cause="upgrade to nginx:1.26.2"   # --record is deprecated
 kubectl rollout status deploy/catalog-web -n ecommerce
 ```
 
 #### 3. Introduce Broken Tag `nginx:1.999-nonexistent` and Observe Zero-Downtime Protection
 ```bash
-kubectl set image deploy/catalog-web nginx=nginx:1.999-nonexistent -n ecommerce --record
+kubectl set image deploy/catalog-web nginx=nginx:1.999-nonexistent -n ecommerce
+kubectl annotate deploy/catalog-web -n ecommerce kubernetes.io/change-cause="bad tag nginx:1.999-nonexistent" --overwrite
 kubectl get pods -n ecommerce
 # Notice: All 6 v1.26.2 Pods remain Running while 2 new Surge Pods show ImagePullBackOff!
 ```

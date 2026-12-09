@@ -182,30 +182,42 @@ kubectl logs untrusted-runner -n sandbox
 **Scenario:** Block all pods in namespace `payments` unless their container images are cryptographically signed by the company's Cosign public key.
 
 **Solution:**
-```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+```bash
+# ImageValidatingPolicy has no Secret reference for keys: embed the PEM public key inline
+# (cosign.pub comes from `COSIGN_PASSWORD="" cosign generate-key-pair` or the platform team).
+PUBKEY=$(sed 's/^/            /' cosign.pub)
+kubectl apply -f - <<EOF
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: verify-payments-signatures
 spec:
-  validationFailureAction: Enforce
-  webhookTimeoutSeconds: 30
-  rules:
-    - name: verify-cosign-key
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: [payments]
-      verifyImages:
-        - imageReferences:
-            - "ghcr.io/enterprise/*"
-          attestors:
-            - entries:
-                - keys:
-                    secret:
-                      name: cosign-public-key
-                      namespace: kyverno
+  webhookConfiguration:
+    timeoutSeconds: 30
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: payments
+  matchImageReferences:
+    - glob: "ghcr.io/enterprise/*"
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+${PUBKEY}
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: "Image is not signed by the platform Cosign key."
+EOF
+kubectl get imagevalidatingpolicies verify-payments-signatures
 ```
 
 ---

@@ -5,7 +5,7 @@
 ---
 
 ### Question 1
-A healthcare analytics company operates an EHR document triage pipeline on Amazon Bedrock using Anthropic Claude 3.5 Sonnet. Each request passes a 45,000-token patient chart as input and asks the model to output a 15-token JSON triage priority object (`{"urgency": "HIGH", "department": "Cardiology"}`). End-to-end latency currently averages **5.8 seconds**. To speed up the pipeline, a developer switches the API call from `Converse` to `ConverseStream`, expecting total triage latency to drop below 1.0 second. However, after deployment, total triage latency remains **5.8 seconds**, with the first streamed token arriving at **5.6 seconds** and the remaining 14 tokens arriving in **0.2 seconds**.
+A healthcare analytics company operates an EHR document triage pipeline on Amazon Bedrock using Anthropic Claude Sonnet 4.6. Each request passes a 45,000-token patient chart as input and asks the model to output a 15-token JSON triage priority object (`{"urgency": "HIGH", "department": "Cardiology"}`). End-to-end latency currently averages **5.8 seconds**. To speed up the pipeline, a developer switches the API call from `Converse` to `ConverseStream`, expecting total triage latency to drop below 1.0 second. However, after deployment, total triage latency remains **5.8 seconds**, with the first streamed token arriving at **5.6 seconds** and the remaining 14 tokens arriving in **0.2 seconds**.
 
 Why did switching to `ConverseStream` fail to improve performance, and which architectural change will actually reduce the 5.6-second bottleneck?
 
@@ -31,12 +31,12 @@ LLM inference latency consists of **Time to First Token (TTFT — Prefill Phase)
 ---
 
 ### Question 2
-A consumer fintech application deployed in `us-east-1` uses Anthropic Claude 3.5 Sonnet (`anthropic.claude-3-5-sonnet-20241022-v2:0`) on Amazon Bedrock to provide interactive tax-filing guidance. Every weekday between 7:00 PM and 10:00 PM EST during tax season, traffic surges by 350%, causing thousands of requests to fail with HTTP 429 `ThrottlingException` due to regional On-Demand RPM and TPM quota limits. Traffic during the remaining 21 hours of the day is less than 15% of the peak.
+A consumer fintech application deployed in `us-east-1` uses Anthropic Claude Sonnet 4.6 (`anthropic.claude-sonnet-4-6`) on Amazon Bedrock to provide interactive tax-filing guidance. Every weekday between 7:00 PM and 10:00 PM EST during tax season, traffic surges by 350%, causing thousands of requests to fail with HTTP 429 `ThrottlingException` due to regional On-Demand RPM and TPM quota limits. Traffic during the remaining 21 hours of the day is less than 15% of the peak.
 
 The architecture team needs an immediate, zero-infrastructure-overhead solution that at least doubles effective On-Demand throughput resilience during evening surges **without** paying for idle 24x7 Provisioned Throughput Model Units or paying any cross-region routing surcharge. Which change should they implement?
 
 - **A.** Deploy a custom AWS Lambda proxy that catches `ThrottlingException` and copies the prompt into an Amazon S3 bucket for asynchronous Amazon Bedrock Batch Inference.
-- **B.** Update the `modelId` in the `Converse` / `ConverseStream` API call from the single-region model ID to the System-Defined **US Cross-Region Inference (CRIS) Profile** (`us.anthropic.claude-3-5-sonnet-20241022-v2:0`) and grant the IAM execution role `bedrock:InvokeModel*` permissions on the profile and underlying models across the mapped US peer regions (`us-east-1`, `us-east-2`, `us-west-2`).
+- **B.** Update the `modelId` in the `Converse` / `ConverseStream` API call from the single-region model ID to the System-Defined **US Cross-Region Inference (CRIS) Profile** (`us.anthropic.claude-sonnet-4-6`) and grant the IAM execution role `bedrock:InvokeModel*` permissions on the profile and underlying models across the mapped US peer regions (`us-east-1`, `us-east-2`, `us-west-2`).
 - **C.** Purchase 20 Model Units (MUs) of Provisioned Throughput with a 6-month commitment in `us-east-1`.
 - **D.** Increase the `boto3` client `max_attempts` retry configuration to `500` with a fixed 30-second sleep interval on synchronous API Gateway requests.
 
@@ -46,7 +46,7 @@ The architecture team needs an immediate, zero-infrastructure-overhead solution 
 **Correct Answer: B**
 
 #### Explanation
-**System-Defined Cross-Region Inference (CRIS) Profiles** (such as `us.anthropic.claude-3-5-sonnet-20241022-v2:0`) dynamically distribute On-Demand inference traffic across multiple AWS Regions within the geographic boundary (`us-east-1`, `us-east-2`, `us-west-2`). CRIS provides **up to 2x+ the effective RPM and TPM quotas** of a single region, absorbs unplanned traffic bursts seamlessly, and incurs **zero additional routing or cross-region data transfer charges** (requests are billed at the calling region's standard On-Demand token price).
+**System-Defined Cross-Region Inference (CRIS) Profiles** (such as `us.anthropic.claude-sonnet-4-6`) dynamically distribute On-Demand inference traffic across multiple AWS Regions within the geographic boundary (`us-east-1`, `us-east-2`, `us-west-2`). CRIS provides **up to 2x+ the effective RPM and TPM quotas** of a single region, absorbs unplanned traffic bursts seamlessly, and incurs **zero additional routing or cross-region data transfer charges** (requests are billed at the calling region's standard On-Demand token price).
 
 #### Distractor Analysis
 - **Why A is incorrect:** Batch Inference is an asynchronous offline queue with up to a 24-hour completion window; it cannot serve an interactive live user waiting in a tax-filing chat UI.
@@ -57,12 +57,12 @@ The architecture team needs an immediate, zero-infrastructure-overhead solution 
 ---
 
 ### Question 3
-An interactive AI voice agent uses Amazon Bedrock `ConverseStream` with Anthropic Claude 3.5 Haiku and attaches an **Amazon Bedrock Guardrail** (`guardrailIdentifier`, `guardrailVersion`) to enforce PII masking and topic restrictions. During live user testing, customers report an unnatural, jarring experience: instead of hearing smooth, continuous speech synthesis starting within 400ms, the voice agent pauses silently for 1.8 to 2.5 seconds at a time, bursts out a full paragraph of audio, pauses again for 2 seconds, and bursts out the next paragraph.
+An interactive AI voice agent uses Amazon Bedrock `ConverseStream` with Anthropic Claude Haiku 4.5 and attaches an **Amazon Bedrock Guardrail** (`guardrailIdentifier`, `guardrailVersion`) to enforce PII masking and topic restrictions. During live user testing, customers report an unnatural, jarring experience: instead of hearing smooth, continuous speech synthesis starting within 400ms, the voice agent pauses silently for 1.8 to 2.5 seconds at a time, bursts out a full paragraph of audio, pauses again for 2 seconds, and bursts out the next paragraph.
 
 What is causing this choppy "burst-and-pause" streaming behavior, and how should the developer resolve it while keeping the Bedrock Guardrail active?
 
 - **A.** `ConverseStream` only emits events after a newline (`\n\n`) character is generated. Modify the system prompt to insert a newline after every single word.
-- **B.** Anthropic Claude 3.5 Haiku uses non-autoregressive batch generation that produces 100 tokens simultaneously every 2.5 seconds. Switch the model to Claude 3 Opus to get token-by-token generation.
+- **B.** Anthropic Claude Haiku 4.5 uses non-autoregressive batch generation that produces 100 tokens simultaneously every 2.5 seconds. Switch the model to Claude Opus 4.6 to get token-by-token generation.
 - **C.** By default, Bedrock Guardrails on `ConverseStream` run in `SYNCHRONOUS` mode, which buffers generated token chunks on the server until Guardrail validation completes before releasing them to the stream. Set `guardrailConfig={"streamProcessingMode": "ASYNCHRONOUS", ...}` so Bedrock streams tokens immediately to the client while evaluating buffered token windows in parallel in the background.
 - **D.** Remove the `guardrailConfig` parameter from `ConverseStream` and instead run a nightly Amazon Macie batch scan over the recorded S3 voice audio files.
 
@@ -76,7 +76,7 @@ When an **Amazon Bedrock Guardrail** is attached to `ConverseStream` (or `Invoke
 
 #### Distractor Analysis
 - **Why A is incorrect:** `ConverseStream` emits subword token deltas continuously as they are decoded, regardless of newline characters.
-- **Why B is incorrect:** Claude 3.5 Haiku is a standard autoregressive transformer that generates tokens sequentially at very high TPS; switching to a much larger model (Claude 3 Opus) would *increase* Inter-Token Latency (ITL).
+- **Why B is incorrect:** Claude Haiku 4.5 is a standard autoregressive transformer that generates tokens sequentially at very high TPS; switching to a much larger model (Claude Opus 4.6) would *increase* Inter-Token Latency (ITL).
 - **Why D is incorrect:** Removing the Guardrail entirely violates the requirement to keep real-time Guardrail protection active during the live conversation.
 </details>
 
@@ -278,10 +278,10 @@ A European banking institution operates its workloads in `eu-central-1` (Frankfu
 
 The bank's wealth-advisory assistant on Amazon Bedrock is experiencing `ThrottlingException` errors during morning market openings in `eu-central-1`. How should the architect maximize On-Demand throughput capacity while strictly adhering to the EU data residency mandate?
 
-- **A.** Configure the application to invoke the **`us.anthropic.claude-3-5-sonnet-20241022-v2:0`** Cross-Region Inference profile with an HTTP header `X-Amz-Data-Residency: EU`.
+- **A.** Configure the application to invoke the **`us.anthropic.claude-sonnet-4-6`** Cross-Region Inference profile with an HTTP header `X-Amz-Data-Residency: EU`.
 - **B.** Configure the application to invoke a global Foundation Model ARN without a region prefix so Bedrock routes traffic to whichever region worldwide (`us-west-2`, `ap-northeast-1`, `sa-east-1`) has the lowest utilization.
 - **C.** Disable encryption in transit (TLS) to reduce regional handshake overhead in `eu-central-1`.
-- **D.** Configure the application in `eu-central-1` to invoke the **EU System-Defined Cross-Region Inference (CRIS) Profile** (`eu.anthropic.claude-3-5-sonnet-20241022-v2:0`), which pools On-Demand capacity exclusively across EU AWS Regions while keeping all control-plane logs and data residency strictly inside the EU boundary.
+- **D.** Configure the application in `eu-central-1` to invoke the **EU System-Defined Cross-Region Inference (CRIS) Profile** (`eu.anthropic.claude-sonnet-4-6`), which pools On-Demand capacity exclusively across EU AWS Regions while keeping all control-plane logs and data residency strictly inside the EU boundary.
 
 <details>
 <summary><strong>Answer & Detailed Explanation</strong></summary>
@@ -310,7 +310,7 @@ An autonomous supply-chain agent on Amazon Bedrock executes a complex workflow t
 2. A 600-token **Geopolitical & Logistics Risk Assessment** based on shipping lane data.
 3. A 600-token **ESG & Carbon Compliance Summary** based on sustainability disclosures.
 
-Currently, a single prompt asks Anthropic Claude 3.5 Sonnet to generate all three sections sequentially in one 1,800-token output response. Because autoregressive decoding is sequential ($O(N_{\text{output}})$), generating 1,800 output tokens at 60 Tokens Per Second takes **30.0 seconds** of decode time.
+Currently, a single prompt asks Anthropic Claude Sonnet 4.6 to generate all three sections sequentially in one 1,800-token output response. Because autoregressive decoding is sequential ($O(N_{\text{output}})$), generating 1,800 output tokens at 60 Tokens Per Second takes **30.0 seconds** of decode time.
 
 How can the architect redesign this step to cut wall-clock generation latency from **30.0 seconds down to ~10.5 seconds** while producing the exact same three 600-token sections?
 
@@ -392,20 +392,20 @@ Which **TWO** architectural actions will prevent vector store latency spikes dur
 ---
 
 ### Question 15 (Multiple Response — Choose TWO)
-A security engineer is troubleshooting why switching an existing production application in `us-east-1` from the single-region model ID `anthropic.claude-3-5-sonnet-20241022-v2:0` to the System-Defined Cross-Region Inference (CRIS) profile `us.anthropic.claude-3-5-sonnet-20241022-v2:0` immediately resulted in `AccessDeniedException` errors in staging.
+A security engineer is troubleshooting why switching an existing production application in `us-east-1` from the single-region model ID `anthropic.claude-sonnet-4-6` to the System-Defined Cross-Region Inference (CRIS) profile `us.anthropic.claude-sonnet-4-6` immediately resulted in `AccessDeniedException` errors in staging.
 
 The application's IAM execution role currently has the following policy statement, and the AWS account is governed by an AWS Organizations Service Control Policy (SCP):
 ```json
 {
   "Effect": "Allow",
   "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-  "Resource": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0"
+  "Resource": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6"
 }
 ```
 
 Which **TWO** changes are required so the application can successfully invoke the `us.` Cross-Region Inference profile? *(Choose TWO.)*
 
-- **A.** Update the IAM role policy `Resource` array to allow `bedrock:InvokeModel*` on **both** the System-Defined Inference Profile ARN in the source region (`arn:aws:bedrock:us-east-1:<account-id>:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0`) **and** the underlying Foundation Model ARNs in all destination US regions mapped to that profile (`us-east-1`, `us-east-2`, `us-west-2`).
+- **A.** Update the IAM role policy `Resource` array to allow `bedrock:InvokeModel*` on **both** the System-Defined Inference Profile ARN in the source region (`arn:aws:bedrock:us-east-1:<account-id>:inference-profile/us.anthropic.claude-sonnet-4-6`) **and** the underlying Foundation Model ARNs in all destination US regions mapped to that profile (`us-east-1`, `us-east-2`, `us-west-2`).
 - **B.** Grant the IAM role `iam:PassRole` and `ec2:RunInstances` permissions in `eu-central-1` and `ap-northeast-1`.
 - **C.** Make the S3 bucket storing the application's source code publicly readable via an S3 Bucket Policy (`Principal: "*"`).
 - **D.** Ensure the AWS Organizations **Service Control Policy (SCP)** (and any `aws:RequestedRegion` IAM condition keys) permits `bedrock:InvokeModel*` in the destination peer regions (`us-east-1`, `us-east-2`, `us-west-2`) that the `us.` CRIS profile routes to.
@@ -418,7 +418,7 @@ Which **TWO** changes are required so the application can successfully invoke th
 
 #### Explanation
 - **Why A is correct:** When you invoke a Cross-Region Inference Profile (`us.anthropic...`), Amazon Bedrock evaluates IAM authorization against **two resource types**:
-  1. The **Inference Profile ARN** in the calling (source) region (`arn:aws:bedrock:us-east-1:<account-id>:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0`).
+  1. The **Inference Profile ARN** in the calling (source) region (`arn:aws:bedrock:us-east-1:<account-id>:inference-profile/us.anthropic.claude-sonnet-4-6`).
   2. The **Foundation Model ARN** in each potential destination region (`arn:aws:bedrock:us-east-1::foundation-model/...`, `arn:aws:bedrock:us-east-2::foundation-model/...`, `arn:aws:bedrock:us-west-2::foundation-model/...`).
 - **Why D is correct:** If an AWS Organizations SCP (or a role boundary condition like `aws:RequestedRegion`) blocks all actions outside `us-east-1`, cross-region inference calls routed to `us-west-2` or `us-east-2` will be denied with `AccessDeniedException` unless `bedrock:InvokeModel*` is allowed in those peer US regions.
 

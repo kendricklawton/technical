@@ -346,7 +346,7 @@ Resources:
 
 ---
 
-## 2. AWS Systems Manager Incident Manager & AWS Chatbot
+## 2. AWS Systems Manager Incident Manager & Amazon Q Developer in chat applications (formerly AWS Chatbot)
 
 ### 2.1 Incident Manager Architecture
 
@@ -362,7 +362,7 @@ Resources:
                      ▼
   [ Incident Manager Response Plan ]
          │
-         ├──► [ Collaboration: AWS Chatbot -> Slack / MS Teams ]
+         ├──► [ Collaboration: Amazon Q Developer in chat applications -> Slack / MS Teams ]
          │
          ├──► [ Automated Runbook: SSM Automation Document ]
          │
@@ -378,7 +378,7 @@ Resources:
 ```
 
 1. **Contacts & Contact Channels:**
-   - Defines individual responders (`Contact`) with up to three verification-required communication channels: **SMS, Voice Call, and Email** (plus AWS Chatbot push).
+   - Defines individual responders (`Contact`) with up to three verification-required communication channels: **SMS, Voice Call, and Email** (plus Amazon Q Developer in chat applications push).
    - Contact engagement rules define sequential delays (e.g., Email at `0 min`, SMS at `2 min`, Voice at `5 min`) until the responder enters the 6-digit acknowledgment code.
 2. **On-Call Schedules:**
    - Rotating shifts (daily, weekly, custom handoff times, time zones) with override support for vacations.
@@ -395,13 +395,13 @@ Resources:
 
 ---
 
-### 2.2 AWS Chatbot (ChatOps) Security & Remediation
+### 2.2 Amazon Q Developer in chat applications (formerly AWS Chatbot): ChatOps Security & Remediation
 
-**AWS Chatbot** bridges Amazon SNS / EventBridge with **Slack** and **Microsoft Teams** channels for interactive ChatOps.
+**Amazon Q Developer in chat applications** bridges Amazon SNS / EventBridge with **Slack** and **Microsoft Teams** channels for interactive ChatOps.
 
-- **Architecture:** `CloudWatch Alarm / EventBridge / Security Hub / Incident Manager -> Amazon SNS Topic -> AWS Chatbot -> Slack / MS Teams Channel`.
+- **Architecture:** `CloudWatch Alarm / EventBridge / Security Hub / Incident Manager -> Amazon SNS Topic -> Amazon Q Developer in chat applications -> Slack / MS Teams Channel`.
 - **Two-Layer Permission Model (Heavily Tested on DOP-C02):**
-  1. **Channel IAM Role:** An IAM Role assumed by AWS Chatbot when users run CLI commands (`@aws ...`) in the channel (or **User-Level Roles** where each Slack user maps to their own IAM role, requiring explicit user identity mapping).
+  1. **Channel IAM Role:** An IAM Role assumed by Amazon Q Developer in chat applications when users run CLI commands (`@aws ...`) in the channel (or **User-Level Roles** where each Slack user maps to their own IAM role, requiring explicit user identity mapping).
   2. **Channel Guardrail Policies:** Managed IAM Policies configured on the Chatbot channel configuration that establish the **strict maximum permissions ceiling** (similar to an IAM Permissions Boundary) for that chat channel.
      - *Rule:* Effective permissions = $(\text{Channel/User IAM Role}) \cap (\text{Channel Guardrail Policies})$. Even if the Channel IAM Role has `AdministratorAccess`, if the Channel Guardrail Policy is set to `ReadOnlyAccess`, no user in Slack can run `@aws ec2 stop-instances`!
 - **Interactive Remediation from Slack/Teams:**
@@ -901,9 +901,9 @@ AWS emits two distinct EventBridge events for Spot Instances—knowing the diffe
 - **"Automatically recover an EC2 instance when its guest OS kernel panics (`StatusCheckFailed_Instance`)."**
   - **Common Exam Trap (Wrong Answer):** Using CloudWatch action `arn:aws:automate:region:ec2:recover`.
   - **Correct DOP-C02 Architecture:** `ec2:recover` only works with **`StatusCheckFailed_System`** (AWS hardware failure). For `StatusCheckFailed_Instance`, use `ec2:reboot` or SSM Automation.
-- **"Prevent developers in a Slack channel from running destructive `@aws` commands via AWS Chatbot even if the channel role is overly permissive."**
+- **"Prevent developers in a Slack channel from running destructive `@aws` commands via Amazon Q Developer in chat applications even if the channel role is overly permissive."**
   - **Common Exam Trap (Wrong Answer):** Relying solely on Slack channel membership restrictions.
-  - **Correct DOP-C02 Architecture:** Attach restrictive **Channel Guardrail Policies** (e.g., `ReadOnlyAccess` + `AWSSupportAccess` + `ssm:StartAutomationExecution`) in the AWS Chatbot configuration.
+  - **Correct DOP-C02 Architecture:** Attach restrictive **Channel Guardrail Policies** (e.g., `ReadOnlyAccess` + `AWSSupportAccess` + `ssm:StartAutomationExecution`) in the Amazon Q Developer in chat applications configuration.
 - **"Filter DynamoDB Stream records and enrich them with an external REST API before sending to Step Functions."**
   - **Common Exam Trap (Wrong Answer):** Writing a custom Lambda function to poll DynamoDB Streams, make HTTP requests, and invoke Step Functions.
   - **Correct DOP-C02 Architecture:** Use **Amazon EventBridge Pipes** with a Source Filter and an **API Destination** enrichment stage.
@@ -963,7 +963,7 @@ AWS Systems Manager Incident Manager coordinates high-severity outage response:
   - Administrators configure a **Replication Set** spanning multiple AWS Regions (e.g., `us-east-1` and `us-west-2`).
   - Dedicated Customer Managed Keys (CMKs) in each region encrypt incident data, response plans, contacts, and timelines at rest.
   - Data is continuously replicated across regions. If `us-east-1` becomes unreachable, on-call responders can access and manage all active incident channels, runbooks, and escalation plans from `us-west-2`.
-- **AWS Chatbot Least-Privilege Guardrails:** ChatOps commands in Slack/Teams evaluate the intersection of the **Chatbot Channel IAM Role** with a **Channel Guardrail Policy** (permissions boundary), ensuring responders cannot execute unauthorized destructive commands via chat.
+- **Amazon Q Developer in chat applications Least-Privilege Guardrails:** ChatOps commands in Slack/Teams evaluate the intersection of the **Chatbot Channel IAM Role** with a **Channel Guardrail Policy** (permissions boundary), ensuring responders cannot execute unauthorized destructive commands via chat.
 
 ### 9.4 Volatile Memory Preservation, Network Isolation & VPC Traffic Mirroring
 

@@ -4,17 +4,18 @@
 
 The **OffSec Certified Professional (OSCP)** is the premier hands-on penetration testing certification. Unlike multiple-choice exams, the OSCP requires you to compromise live target machines across a simulated enterprise network within a **23-hour and 45-minute practical exam window**, followed by **24 hours to submit a professional penetration test report**.
 
-### Official Exam Scoring Breakdown (100 Points Total; 70 Points Required to Pass)
-- **Active Directory Set (40 Points — All or Nothing / Partial Credit Model):**
-  - Consists of **3 machines** inside an enterprise Active Directory domain (1 initial foothold workstation/server, 1 intermediate lateral target, and 1 Domain Controller).
-  - Full 40 points are awarded upon capturing `proof.txt` on the Domain Controller via a complete attack chain.
+### Official Exam Scoring (OSCP+, 100 Raw Points; Scaled Pass Mark 400/500)
+- **Active Directory Set (40 Points — 3 Machines, Assumed Breach):**
+  - You start with a **provided low-privilege domain username and password**. Points are awarded per machine: **10 + 10 + 20** (the Domain Controller is worth 20), so partial progress through the set still scores.
 - **Standalone Machines (60 Points — 3 Machines @ 20 Points Each):**
-  - Each standalone machine awards **10 points** for initial low-privilege foothold (`local.txt`) and **10 points** for privilege escalation to `root` or `NT AUTHORITY\SYSTEM` (`proof.txt`).
-- **Bonus Points (10 Points):**
-  - Awarded for completing 80% of PEN-200 topic exercises and submitting 30 `proof.txt` flags in the OffSec Challenge Labs.
+  - Each standalone machine awards **10 points** for initial low-privilege access (`local.txt`) and **10 points** for privilege escalation to `root` or `NT AUTHORITY\SYSTEM` (`proof.txt`).
+- **Pass Mark — Scaled Scoring:** For exams starting on or after **1 December 2026 (08:00 GMT)**, raw points are equated to a **100–500 scale and 400 passes**. The raw points needed depend on the difficulty of the exam set you receive (it can be above or below 70), and you only ever see the scaled score; results arrive within 15 business days. Exams taken before that date used the fixed 70/100 raw threshold. There are **no bonus points** (removed 1 November 2024).
+- **Proof Rules:** Show `local.txt`/`proof.txt` with `type`/`cat` from an **interactive shell** (not a web shell) and include `ip a`/`ipconfig` in the same screenshot.
+- **Report:** PDF inside a `.7z` archive named `OSCP-OS-XXXXX-Exam-Report.7z` (≤200 MB), uploaded at upload.offsec.com within 24 hours after the exam ends.
 - **Exam Restrictions:**
-  - **Strictly Prohibited:** Metasploit `autopwn`, automated commercial scanners (Nessus, Acunetix, Qualys, Burp Suite Pro active scanner), `sqlmap` (and automated SQLi exploitation tools), AI/LLM code generation during the exam, and mass spoofing tools (`Responder` poisoning in shared networks unless isolated).
-  - **Metasploit Usage Restriction:** `msfconsole` (`exploit/*`, `auxiliary/*`, `post/*`, and `meterpreter` payloads) may only be used against **ONE single target machine** of your choice. However, `msfvenom` (for generating non-Meterpreter staged/stageless payloads) and `exploit/multi/handler` (for catching standard reverse shells) are **unlimited** across all targets!
+  - **Strictly Prohibited:** spoofing of any kind (IP, ARP, DNS, NBNS/LLMNR — so `Responder` poisoning is out), commercial tools (Metasploit Pro, Burp Suite Pro), automatic exploitation tools (`db_autopwn`, `browser_autopwn`, `sqlmap`, SQLninja), mass vulnerability scanners (Nessus, NeXpose, OpenVAS, Canvas, Core Impact, SAINT), and AI chatbots/LLMs (OffSec KAI, ChatGPT, Gemini, DeepSeek and similar).
+  - **Allowed examples:** Nmap with NSE scripts, Nikto, Burp Suite Community, DirBuster/feroxbuster-style content discovery, and machine reverts (24 per exam, with one reset of the counter).
+  - **Metasploit Usage Restriction:** `msfconsole` (`exploit/*`, `auxiliary/*`, `post/*`, and `meterpreter` payloads) may only be used against **ONE single target machine** of your choice (no Metasploit pivoting through other hosts). `msfvenom` payload generation and `exploit/multi/handler` for catching shells are allowed against all targets.
 
 ---
 

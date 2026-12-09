@@ -2,7 +2,7 @@
 
 **Time Limit:** 120 Minutes  
 **Passing Score:** 70% (Score Target: $\ge 80\%$)  
-**Topology:** Kubernetes v1.31+, Argo CD, Argo Rollouts, Crossplane, Kyverno, ESO, OpenTelemetry, KEDA, Gateway API  
+**Topology:** Kubernetes v1.37, Argo CD 3.x, Argo Rollouts, Flux, Crossplane v2 (namespaced XRs), Kyverno 1.20 (`policies.kyverno.io/v1`), ESO (`external-secrets.io/v1`), OpenTelemetry Operator, KEDA, Gateway API, Cilium  
 **Format:** 15 Real-World Hands-On Platform Engineering Tasks with Full Solution Manifests & Verification Commands
 
 ---
@@ -44,8 +44,8 @@ spec:
 
 ---
 
-### Task 2: Crossplane Function Pipeline Composition (v1.16+) (Weight: 8%)
-**Scenario:** Author a modern Crossplane Composition utilizing Composition Functions (`function-patch-and-transform` and `function-auto-ready`) rather than deprecated native P&T.
+### Task 2: Crossplane Function Pipeline Composition (Weight: 8%)
+**Scenario:** Author a modern Crossplane Composition utilizing Composition Functions (`function-patch-and-transform` and `function-auto-ready`) (native P&T `mode: Resources` was removed in Crossplane v2), composing a namespaced S3 bucket.
 
 **Solution:**
 ```yaml
@@ -68,7 +68,7 @@ spec:
         resources:
           - name: cloud-bucket
             base:
-              apiVersion: s3.aws.upbound.io/v1beta1
+              apiVersion: s3.aws.m.upbound.io/v1beta1
               kind: Bucket
               spec:
                 forProvider:
@@ -149,25 +149,27 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: disallow-latest-tag
 spec:
-  validationFailureAction: Enforce
-  rules:
-    - name: validate-image-tag
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: ["prod-*"]
-      validate:
-        message: "Using ':latest' image tag is prohibited in production namespaces."
-        pattern:
-          spec:
-            containers:
-              - image: "!*:latest"
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true      # also report on existing pods (PolicyReports)
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: production-namespaces-only   # namespaceSelector cannot wildcard names; CEL can
+      expression: "request.namespace.startsWith('prod-')"
+  validations:
+    - expression: "object.spec.containers.all(c, !c.image.endsWith(':latest'))"
+      message: "Using ':latest' image tag is prohibited in production namespaces."
 ```
 
 ---
@@ -327,32 +329,48 @@ spec:
 
 **Solution:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
 metadata:
   name: generate-tenant-quotas
 spec:
-  rules:
-    - name: inject-quota
-      match:
-        any:
-          - resources:
-              kinds: [Namespace]
-              names:
-                - "!kube-*"
-                - "!default"
-      generate:
-        apiVersion: v1
-        kind: ResourceQuota
-        name: tenant-quota
-        namespace: "{{request.object.metadata.name}}"
-        synchronize: true
-        data:
+  evaluation:
+    synchronize:
+      enabled: true      # Kyverno reverts edits to, and re-creates deletions of, the quota
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [namespaces]
+  matchConditions:
+    - name: tenant-namespaces-only   # replaces the legacy "!kube-*" name negation
+      expression: "!object.metadata.name.startsWith('kube-') && object.metadata.name != 'default'"
+  generate:
+    - template:
+        interpolate: cel   # evaluates ((...)) placeholders as CEL before the YAML is parsed
+        value: |
+          apiVersion: v1
+          kind: ResourceQuota
+          metadata:
+            name: tenant-quota
+            namespace: ((object.metadata.name))
           spec:
             hard:
               pods: "50"
               requests.cpu: "20"
               requests.memory: "40Gi"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:background-controller:resourcequotas
+  labels:
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    verbs: [create, update, patch, delete, get, list, watch]
 ```
 
 ---

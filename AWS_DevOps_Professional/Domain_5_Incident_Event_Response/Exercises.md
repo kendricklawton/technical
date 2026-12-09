@@ -479,15 +479,15 @@ EOF
 
 ---
 
-## Exercise 5: AWS Systems Manager Incident Manager Response Plan with Escalation Stages and AWS Chatbot Slack Remediation
+## Exercise 5: AWS Systems Manager Incident Manager Response Plan with Escalation Stages and Amazon Q Developer in chat applications Slack Remediation
 
 ### Scenario
 Configure an automated Incident Response architecture in CloudFormation for critical database latency alarms:
 1. Define an **SSM Incident Manager Escalation Plan** with two stages:
    - Stage 1 (`0` to `5` minutes): Engages Primary On-Call Contact (`arn:aws:ssm-contacts:us-east-1:111122223333:contact/primary-dba`) and stops progression if acknowledged (`StopIfAcknowledged: true`).
    - Stage 2 (after `5` minutes unacknowledged): Engages Secondary On-Call + Engineering Director (`arn:aws:ssm-contacts:us-east-1:111122223333:contact/director-eng`).
-2. Define an **SSM Incident Manager Response Plan** that automatically launches an diagnostic SSM Automation Runbook (`Collect-RDS-Performance-Diagnostics`) and links to an **AWS Chatbot Slack Configuration**.
-3. Configure the **AWS Chatbot Slack Channel** with a strict **Channel Guardrail Policy** (`ReadOnlyAccess` + `AWSSupportAccess` + custom `AllowOnlyApprovedSSMRunbooks`) so responders in Slack can run diagnostics and approved runbooks, but can never run raw destructive commands.
+2. Define an **SSM Incident Manager Response Plan** that automatically launches an diagnostic SSM Automation Runbook (`Collect-RDS-Performance-Diagnostics`) and links to an **Amazon Q Developer in chat applications Slack Configuration**.
+3. Configure the **Amazon Q Developer in chat applications Slack Channel** with a strict **Channel Guardrail Policy** (`ReadOnlyAccess` + `AWSSupportAccess` + custom `AllowOnlyApprovedSSMRunbooks`) so responders in Slack can run diagnostics and approved runbooks, but can never run raw destructive commands.
 
 ---
 
@@ -495,7 +495,7 @@ Configure an automated Incident Response architecture in CloudFormation for crit
 
 ```yaml
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'SSM Incident Manager Escalation Plan, Response Plan, and AWS Chatbot Slack Guardrails'
+Description: 'SSM Incident Manager Escalation Plan, Response Plan, and Amazon Q Developer in chat applications Slack Guardrails'
 
 Resources:
   DbaEscalationPlan:

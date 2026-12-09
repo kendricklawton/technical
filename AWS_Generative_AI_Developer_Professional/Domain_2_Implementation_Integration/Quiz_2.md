@@ -96,7 +96,7 @@ Which SageMaker deployment configuration meets all payload size, timeout, notifi
 
 ### Question 4
 
-An enterprise e-commerce retailer operates a customer-facing shopping assistant in `us-east-1` powered by `anthropic.claude-3-5-sonnet-20241022-v2:0` on Amazon Bedrock. During flash sales, traffic spikes 4x above normal baseline for 20-minute intervals, causing `ThrottlingException (HTTP 429)` errors when the single-region On-Demand quota is reached.
+An enterprise e-commerce retailer operates a customer-facing shopping assistant in `us-east-1` powered by `anthropic.claude-sonnet-4-6` on Amazon Bedrock. During flash sales, traffic spikes 4x above normal baseline for 20-minute intervals, causing `ThrottlingException (HTTP 429)` errors when the single-region On-Demand quota is reached.
 
 The Chief Information Security Officer (CISO) approves processing inference requests across any AWS Region within the United States (`us-east-1`, `us-east-2`, `us-west-2`), provided that:
 1. There is no fixed hourly commitment or idle capacity cost between flash sales.
@@ -104,10 +104,10 @@ The Chief Information Security Officer (CISO) approves processing inference requ
 
 Which two steps must the cloud architect take to implement this solution? **(Choose TWO)**
 
-- **A.** Use the `us.anthropic.claude-3-5-sonnet-20241022-v2:0` **System-Defined Cross-Region Inference Profile** as the underlying model source so Bedrock dynamically routes burst traffic across US regions at standard On-Demand token rates.
+- **A.** Use the `us.anthropic.claude-sonnet-4-6` **System-Defined Cross-Region Inference Profile** as the underlying model source so Bedrock dynamically routes burst traffic across US regions at standard On-Demand token rates.
 - **B.** Create an **Application Inference Profile** (`create_inference_profile`) copying from the US Cross-Region Inference Profile ARN, attach the `CostCenter=RetailChat` and `Environment=Prod` tags to the Application Inference Profile, and pass the Application Inference Profile ARN as the `modelId` in `Converse` calls.
 - **C.** Purchase 10 Model Units of **Provisioned Throughput** in `us-east-1`, `us-east-2`, and `us-west-2` with a 6-month commitment.
-- **D.** Directly attach AWS Cost Allocation Tags to the AWS-managed system inference profile `us.anthropic.claude-3-5-sonnet-20241022-v2:0` using the `tag_resource` API.
+- **D.** Directly attach AWS Cost Allocation Tags to the AWS-managed system inference profile `us.anthropic.claude-sonnet-4-6` using the `tag_resource` API.
 - **E.** Switch the workload to Amazon Bedrock Batch Inference (`CreateModelInvocationJob`) so flash-sale shoppers receive responses within 24 hours.
 
 <details>
@@ -117,7 +117,7 @@ Which two steps must the cloud architect take to implement this solution? **(Cho
 
 #### Architectural Explanation
 1. **Cross-Region Burst Capacity without Hourly Commitments (Option A)**: **Cross-Region Inference Profiles (CRIS)** (`us.*`) pool capacity across multiple AWS Regions within a geography (`us-east-1`, `us-east-2`, `us-west-2`) at no extra per-token surcharge and with zero hourly commitment.
-2. **FinOps Tagging via Application Inference Profiles (Option B)**: You **cannot** directly tag AWS-owned System-Defined Inference Profiles or base foundation model ARNs. Instead, you create a customer-owned **Application Inference Profile** (`create_inference_profile` with `modelSource={"copyFrom": "arn:aws:bedrock:us-east-1::inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0"}`), attach your **Cost Allocation Tags** to that Application Inference Profile, and invoke its ARN.
+2. **FinOps Tagging via Application Inference Profiles (Option B)**: You **cannot** directly tag AWS-owned System-Defined Inference Profiles or base foundation model ARNs. Instead, you create a customer-owned **Application Inference Profile** (`create_inference_profile` with `modelSource={"copyFrom": "arn:aws:bedrock:us-east-1::inference-profile/us.anthropic.claude-sonnet-4-6"}`), attach your **Cost Allocation Tags** to that Application Inference Profile, and invoke its ARN.
 
 #### Distractor Analysis
 - **C is incorrect**: Provisioned Throughput incurs fixed 24x7 hourly charges across 3 regions, violating Requirement 1.
@@ -163,7 +163,7 @@ How should the engineer configure the LMI container environment variables (`serv
 
 A financial services institution processes 2.5 million archived customer call transcripts every Sunday night to classify sentiment, extract product mentions, and generate compliance summaries. The transcripts are stored in Amazon S3, and the completed results must be written back to Amazon S3 by Monday at 6:00 AM.
 
-Currently, a fleet of EC2 worker nodes reads the transcripts and calls Amazon Bedrock `Converse` On-Demand API (`anthropic.claude-3-5-haiku-20241022-v1:0`). However, the Sunday night batch frequently triggers `ThrottlingException` errors that interfere with the bank's live 24x7 fraud-detection chatbot running in the same AWS account and region, and management wants to reduce the token bill for the Sunday batch by 50%.
+Currently, a fleet of EC2 worker nodes reads the transcripts and calls Amazon Bedrock `Converse` On-Demand API (`anthropic.claude-haiku-4-5-20251001-v1:0`). However, the Sunday night batch frequently triggers `ThrottlingException` errors that interfere with the bank's live 24x7 fraud-detection chatbot running in the same AWS account and region, and management wants to reduce the token bill for the Sunday batch by 50%.
 
 Which architecture resolves the quota contention with live production traffic AND reduces token inference costs by 50%?
 
@@ -401,13 +401,13 @@ Which two technical requirements apply specifically when deploying a HuggingFace
 
 ### Question 14
 
-An enterprise runs an internal code documentation generator that processes 5,000 GitHub pull requests per hour (24 hours a day, 7 days a week) at a flat, predictable rate of 4,200,000 input tokens and 800,000 output tokens per minute using `anthropic.claude-3-5-sonnet-20241022-v2:0` on Amazon Bedrock. Compliance regulations strictly prohibit inference requests from leaving the `eu-central-1` (Frankfurt) AWS Region under any circumstances. Furthermore, the engineering SLA requires guaranteed token throughput with zero throttling during peak European business hours.
+An enterprise runs an internal code documentation generator that processes 5,000 GitHub pull requests per hour (24 hours a day, 7 days a week) at a flat, predictable rate of 4,200,000 input tokens and 800,000 output tokens per minute using `anthropic.claude-sonnet-4-6` on Amazon Bedrock. Compliance regulations strictly prohibit inference requests from leaving the `eu-central-1` (Frankfurt) AWS Region under any circumstances. Furthermore, the engineering SLA requires guaranteed token throughput with zero throttling during peak European business hours.
 
 Which Amazon Bedrock deployment model satisfies the strict single-region `eu-central-1` residency mandate AND provides guaranteed dedicated throughput for this steady 24x7 workload?
 
-- **A.** Use the `eu.anthropic.claude-3-5-sonnet-20241022-v2:0` Cross-Region Inference Profile so traffic routes across Dublin (`eu-west-1`), Paris (`eu-west-3`), and Stockholm (`eu-north-1`).
+- **A.** Use the `eu.anthropic.claude-sonnet-4-6` Cross-Region Inference Profile so traffic routes across Dublin (`eu-west-1`), Paris (`eu-west-3`), and Stockholm (`eu-north-1`).
 - **B.** Use **Amazon Bedrock Batch Inference** with a 24-hour completion window.
-- **C.** Use **Amazon Bedrock Custom Model Import (CMI)** to import Anthropic Claude 3.5 Sonnet proprietary weights from HuggingFace.
+- **C.** Use **Amazon Bedrock Custom Model Import (CMI)** to import Anthropic Claude Sonnet 4.6 proprietary weights from HuggingFace.
 - **D.** Purchase **Amazon Bedrock Provisioned Throughput** (Model Units with a 1-month or 6-month commitment) directly in the `eu-central-1` region and invoke the `provisioned-model` ARN in `eu-central-1`.
 
 <details>
@@ -424,7 +424,7 @@ purchasing **Amazon Bedrock Provisioned Throughput** (Model Units) in `eu-centra
 #### Distractor Analysis
 - **A is incorrect**: The `eu.*` Cross-Region Inference Profile routes inference compute across multiple EU regions (`eu-west-1`, `eu-west-3`, `eu-north-1`, `eu-central-1`), violating the strict rule that data must never leave `eu-central-1`.
 - **B is incorrect**: PR documentation generation requires timely feedback per hour, not offline 24-hour batch jobs.
-- **C is incorrect**: Anthropic Claude 3.5 Sonnet is a closed-weight proprietary model; its weights cannot be downloaded or imported via Custom Model Import.
+- **C is incorrect**: Anthropic Claude Sonnet 4.6 is a closed-weight proprietary model; its weights cannot be downloaded or imported via Custom Model Import.
 
 </details>
 

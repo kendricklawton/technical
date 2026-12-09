@@ -70,7 +70,7 @@ Which architectural change will directly solve this context-splitting failure wh
 - **A.** Reduce the fixed chunk size from `300` tokens to `100` tokens and set `numberOfResults` to `1` so the retriever focuses on single sentences.
 - **B.** Attach an Amazon Bedrock Guardrail Word Policy that blocks the phrase `"no stated cap"`.
 - **C.** Switch the Knowledge Base data source chunking strategy to **Hierarchical Chunking** (`parentMaxTokens: 1500`, `childMaxTokens: 300`, `overlapTokens: 60`) and re-ingest the lease corpus so vector similarity matches the granular 300-token child chunk while returning the full 1,500-token parent clause (containing both Paragraph 1 and Paragraph 6) to the generator FM.
-- **D.** Keep the 300-token fixed chunking strategy, do not re-ingest the documents, and simply change the generator model from `anthropic.claude-3-haiku-20240307-v1:0` to `anthropic.claude-3-5-sonnet-20241022-v2:0`.
+- **D.** Keep the 300-token fixed chunking strategy, do not re-ingest the documents, and simply change the generator model from `anthropic.claude-haiku-4-5-20251001-v1:0` to `anthropic.claude-sonnet-4-6`.
 
 <details>
 <summary><strong>Answer & Detailed Explanation</strong></summary>
@@ -86,7 +86,7 @@ This is the classic **Chunk Boundary / Context Fragmentation** problem in RAG:
 **Distractor Analysis:**
 - **Why A is incorrect:** Shrinking chunks to 100 tokens with $k=1$ worsens context fragmentation even further, guaranteeing Paragraph 6 is never included.
 - **Why B is incorrect:** Blocking the phrase `"no stated cap"` via a Guardrail Word Policy does not provide the missing 4.5% cap to the generator; it merely blocks the output.
-- **Why D is incorrect:** Even the most capable generator model (`Claude 3.5 Sonnet`) cannot cite the 4.5% cap if the retriever never includes Paragraph 6 in the prompt context.
+- **Why D is incorrect:** Even the most capable generator model (`Claude Sonnet 4.6`) cannot cite the 4.5% cap if the retriever never includes Paragraph 6 in the prompt context.
 </details>
 
 ---
@@ -216,7 +216,7 @@ An energy utility's RAG application ingests scanned PDF engineering schematics, 
 
 Which Knowledge Base configuration change will resolve the extraction accuracy for tables and charts without requiring custom OCR preprocessing microservices?
 
-- **A.** Configure the Knowledge Base data source `parsingConfiguration` to use **Amazon Bedrock Data Automation (BDA)** or **Bedrock Foundation Model Parsing** (using a multimodal model such as `anthropic.claude-3-5-sonnet-20241022-v2:0` with custom parsing instructions to convert tables and charts into structured Markdown) and re-ingest the data source.
+- **A.** Configure the Knowledge Base data source `parsingConfiguration` to use **Amazon Bedrock Data Automation (BDA)** or **Bedrock Foundation Model Parsing** (using a multimodal model such as `anthropic.claude-sonnet-4-6` with custom parsing instructions to convert tables and charts into structured Markdown) and re-ingest the data source.
 - **B.** Keep the Default text parser and change the vector search type from `SEMANTIC` to `HYBRID`.
 - **C.** Increase the chunk overlap percentage on the Default text parser from 10% to 50%.
 - **D.** Attach a Reranker model (`amazon.rerank-v1:0`) at query time so the garbled table strings are ranked higher.
@@ -354,7 +354,7 @@ A telecommunications company uses an Amazon Bedrock Knowledge Base with Amazon O
 
 Upon inspecting the Data Source configuration in `GetDataSource`, the engineer sees:
 ```json
-"dataDeletionPolicy": "RETAIN"
+{"dataSource": {"name": "promo-docs-s3", "dataDeletionPolicy": "RETAIN"}}
 ```
 
 Why did the deleted S3 documents remain in the vector index, and what is the behavior difference between `RETAIN` and `DELETE`?
@@ -445,11 +445,11 @@ The developer profiles the pipeline and discovers the following configuration in
 - `numberOfResults`: `40`
 - Chunking strategy: Hierarchical Chunking (`parentMaxTokens: 2000`, `childMaxTokens: 400`)
 - No Reranker configured
-- Generator model: `anthropic.claude-3-opus-20240229-v1:0` (or a large reasoning model) receiving $40 \times 2,000 = 80,000$ input tokens of context on every query!
+- Generator model: `anthropic.claude-opus-4-6-v1` (or a large reasoning model) receiving $40 \times 2,000 = 80,000$ input tokens of context on every query!
 
 Which combination of architectural optimizations will bring latency under the 4-second SLA while preserving answer quality?
 
-- **A.** Reduce initial vector retrieval `numberOfResults` to `15`–`20`, add an **Amazon Bedrock Reranker** (`cohere.rerank-v3-5:0` or `amazon.rerank-v1:0`) with `numberOfRerankedResults: 4` so only $4 \times 2,000 = 8,000$ tokens are sent to the generator FM, and switch to a lower-latency generator model (`anthropic.claude-3-5-sonnet-20241022-v2:0` or `amazon.nova-pro-v1:0`) with response streaming (`RetrieveAndGenerateStream`).
+- **A.** Reduce initial vector retrieval `numberOfResults` to `15`–`20`, add an **Amazon Bedrock Reranker** (`cohere.rerank-v3-5:0` or `amazon.rerank-v1:0`) with `numberOfRerankedResults: 4` so only $4 \times 2,000 = 8,000$ tokens are sent to the generator FM, and switch to a lower-latency generator model (`anthropic.claude-sonnet-4-6` or `amazon.nova-pro-v1:0`) with response streaming (`RetrieveAndGenerateStream`).
 - **B.** Increase `numberOfResults` from `40` to `100` so the vector store does not have to sort the top results.
 - **C.** Remove all indexes from the vector database so it performs an exact brute-force scan across all 50,000 documents.
 - **D.** Keep sending 80,000 input tokens per query, disable streaming, and increase `maxTokens` to `8192`.
@@ -460,7 +460,7 @@ Which combination of architectural optimizations will bring latency under the 4-
 **Correct Answer: A**
 
 **Explanation:**
-Passing 40 parent chunks of 2,000 tokens each stuffs **80,000 input tokens** into the generator LLM on every single query. Because LLM Time-To-First-Token (TTFT) scales super-linearly/linearly with input context length, prefill processing of 80,000 tokens on a heavyweight model consumes 8–10+ seconds before a single output token is generated. By retrieving 15–20 candidates and using a fast cross-encoder **Reranker (`numberOfRerankedResults: 4`)** to filter down to the 4 most relevant parent chunks (cutting generator input tokens by 90% from 80k to 8k), switching to a faster generator model (`Claude 3.5 Sonnet` or `Nova Pro`), and using **`RetrieveAndGenerateStream`**, TTFT drops below 1.5 seconds.
+Passing 40 parent chunks of 2,000 tokens each stuffs **80,000 input tokens** into the generator LLM on every single query. Because LLM Time-To-First-Token (TTFT) scales super-linearly/linearly with input context length, prefill processing of 80,000 tokens on a heavyweight model consumes 8–10+ seconds before a single output token is generated. By retrieving 15–20 candidates and using a fast cross-encoder **Reranker (`numberOfRerankedResults: 4`)** to filter down to the 4 most relevant parent chunks (cutting generator input tokens by 90% from 80k to 8k), switching to a faster generator model (`Claude Sonnet 4.6` or `Nova Pro`), and using **`RetrieveAndGenerateStream`**, TTFT drops below 1.5 seconds.
 
 **Distractor Analysis:**
 - **Why B is incorrect:** Increasing `numberOfResults` to 100 would exceed the context window and worsen prefill latency.

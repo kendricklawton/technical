@@ -79,12 +79,12 @@ A multinational enterprise must protect all production EBS snapshots, RDS automa
 
 ---
 
-### Question 7: Route 53 Application Recovery Controller Zonal Autoshift
+### Question 7: Amazon Application Recovery Controller (ARC) Zonal Autoshift
 
 An enterprise hosts a high-availability microservice fleet deployed across three Availability Zones (`us-east-1a`, `us-east-1b`, `us-east-1c`) behind an Application Load Balancer. AWS publishes an internal infrastructure advisory regarding intermittent packet drops affecting one specific Availability Zone (`us-east-1a`). The application requires immediate, automated evacuation of traffic from the impaired zone without manual operator intervention.
 
 **Which AWS Route 53 feature automatically steers traffic away from an impaired Availability Zone based on AWS telemetry?**
-- A. Enable **Amazon Route 53 Application Recovery Controller (ARC) Zonal Autoshift** on the Application Load Balancer, allowing AWS to automatically redirect traffic away from the impaired Availability Zone upon detecting potential internal infrastructure issues.
+- A. Enable **Amazon Application Recovery Controller (ARC) Zonal Autoshift** on the Application Load Balancer, allowing AWS to automatically redirect traffic away from the impaired Availability Zone upon detecting potential internal infrastructure issues.
 - B. Configure Route 53 Latency-Based routing records pointing to individual private IP addresses of instances in each Availability Zone.
 - C. Configure ALB Target Group health checks with `UnhealthyThresholdCount: 1` and set the check interval to 5 seconds.
 - D. Write an Amazon EventBridge rule listening for AWS Health events that triggers an AWS Lambda function to update the ALB subnet configuration.
@@ -180,10 +180,10 @@ To protect against ransomware and malicious administrative actions:
 
 ---
 
-### Question 7: Route 53 Application Recovery Controller Zonal Autoshift
+### Question 7: Amazon Application Recovery Controller (ARC) Zonal Autoshift
 **Answer:** A  
 **Explanation:** 
-**Route 53 ARC Zonal Autoshift** is an automated resilience capability:
+**ARC Zonal Autoshift** is an automated resilience capability:
 - It monitors AWS internal infrastructure telemetry for potential impairments within specific Availability Zones (e.g., degraded network connectivity, power issues).
 - When AWS detects a potential impairment affecting an AZ, Zonal Autoshift automatically redirects traffic away from the affected AZ for supported resources (such as Application Load Balancers and Network Load Balancers) without requiring manual customer intervention or custom synthetic canaries.
 - Once the AZ recovers, traffic is gradually restored.

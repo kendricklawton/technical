@@ -12,14 +12,14 @@ Crossplane extends Kubernetes into a cloud control plane, allowing platform team
 ```mermaid
 flowchart TD
     subgraph DevSpace["Developer Namespace"]
-        Dev["Application Developer"] -->|"1. kubectl apply"| Claim["Composite Resource Claim (XRC)<br>kind: DatabaseClaim"]
+        Dev["Application Developer"] -->|"1. kubectl apply"| XR["Composite Resource (XR, namespaced)<br>kind: XDatabase"]
     end
 
-    subgraph PlatformControlPlane["Platform Control Plane (Cluster Scope)"]
-        XRD["CompositeResourceDefinition (XRD)<br>Defines API Schema & Parameters"]
-        XR["Composite Resource (XR)<br>kind: XDatabase"]
+    subgraph PlatformControlPlane["Platform Control Plane"]
+        XRD["CompositeResourceDefinition (XRD, apiextensions.crossplane.io/v2)<br>Defines API Schema & Parameters"]
         Comp["Composition (Blueprint)<br>mode: Pipeline (Functions)"]
-        Claim --> XRD --> XR --> Comp
+        XRD -.->|"serves the API"| XR
+        XR --> Comp
     end
 
     subgraph ManagedResources["Crossplane Providers (Infrastructure Layer)"]
@@ -31,47 +31,46 @@ flowchart TD
         Comp --> MR3
     end
 
-    MR3 -.->|"writeConnectionSecretToRef"| Claim
+    MR3 -.->|"writeConnectionSecretToRef (same namespace)"| XR
 ```
 
 ### 1.1 Crossplane Resource Taxonomy
 
-* **Managed Resource (MR):** A 1:1 declarative Kubernetes representation of a single cloud resource (e.g., `Instance.rds.aws.crossplane.io` or `DatabaseCluster.do.crossplane.io`).
-* **Provider:** An in-cluster controller that authenticates to a cloud provider and continuously reconciles Managed Resources.
-* **`ProviderConfig`:** Stores authentication credentials (e.g., IAM role ARN via Workload Identity or API token) used by a Provider.
+* **Managed Resource (MR):** A 1:1 declarative Kubernetes representation of a single cloud resource. Crossplane v2 providers serve **namespaced** MRs in `.m.` API groups (e.g., `Instance.rds.aws.m.upbound.io`); the cluster-scoped groups (`rds.aws.upbound.io`) remain for legacy compositions.
+* **Provider:** An in-cluster controller that authenticates to a cloud provider and continuously reconciles Managed Resources (installed as packages, e.g. `xpkg.crossplane.io/crossplane-contrib/provider-aws-s3`).
+* **`ClusterProviderConfig` / `ProviderConfig`:** Store authentication settings (e.g., IRSA/Pod Identity or a credentials Secret). Namespaced MRs default to `providerConfigRef: {kind: ClusterProviderConfig, name: default}`; a namespaced `ProviderConfig` lets each tenant namespace use its own cloud account.
 * **CompositeResourceDefinition (XRD):** Defines a new custom API type (the OpenAPI v3 schema), specifying the fields exposed to developers.
 * **Composition:** The infrastructure blueprint defining which underlying Managed Resources to create when an XRD is instantiated.
-* **Composite Resource (XR):** The cluster-scoped resource generated when an XRD is satisfied.
-* **Composite Resource Claim (XRC):** The namespaced, developer-facing claim that requests an XR (e.g., `kind: DatabaseClaim`).
+* **Composite Resource (XR):** An instance of the XRD's API. In Crossplane v2 XRDs default to `scope: Namespaced`, so the XR *is* the developer-facing object and its composed MRs live in the same namespace. `scope: Cluster` exists for platform-wide resources.
+* **Composite Resource Claim (legacy):** Claims (`claimNames`) only exist for v1-style `scope: LegacyCluster` XRDs kept for backward compatibility. New platform APIs should not use them.
 
 ### 1.2 Management Policies & Deletion Policies
 
-* **`deletionPolicy`:**
-  * `Delete` (Default): Deleting the Managed Resource deletes the underlying physical cloud infrastructure.
-  * `Orphan`: Deleting the Managed Resource deletes the Kubernetes object while leaving the physical cloud infrastructure running.
-* **`managementPolicies`:** Enables granular control over what Crossplane can do to a cloud resource:
+* **`managementPolicies`** (the only deletion control on v2 namespaced MRs — they have no `deletionPolicy` field):
   * `["Observe"]`: Read-only. Crossplane discovers and monitors external infrastructure without modifying it.
-  * `["Create", "Update"]`: Provisions and mutates infrastructure, but prevents deletion (`Delete` omitted).
-  * `["*"]`: Full management.
+  * `["Observe", "Create", "Update", "LateInitialize"]`: Provisions and mutates infrastructure, but deleting the MR orphans the cloud resource (`Delete` omitted).
+  * `["*"]`: Full management (default).
+* **`deletionPolicy: Delete | Orphan`:** Only on legacy cluster-scoped MRs; for those, `Orphan` keeps the cloud resource when the Kubernetes object is deleted.
 
 ---
 
 ## 2. Compositions & Composition Functions (`mode: Pipeline`)
 
-Modern Crossplane (v1.14+) has transitioned from legacy YAML `patch-and-transform` to **Composition Functions (`mode: Pipeline`)**, running modular containers that dynamically render infrastructure:
+Crossplane v2 removed native patch-and-transform (`mode: Resources`): every Composition is a **function pipeline** (`mode: Pipeline`), and the Composition CRD no longer accepts a top-level `resources:` list. Install functions as packages (`Function` objects, e.g. `function-patch-and-transform`, `function-go-templating`, `function-kcl`, `function-auto-ready`):
 
 ```yaml
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
   name: xdatabases.postgres.production
+  labels:
+    provider: aws
 spec:
   compositeTypeRef:
     apiVersion: platform.enterprise.io/v1alpha1
     kind: XDatabase
-  mode: Pipeline
+  mode: Pipeline             # the only mode in Crossplane v2 (native `resources:` P&T was removed)
   pipeline:
-    # Function 1: Core declarative patch and transform logic
     - step: patch-and-transform
       functionRef:
         name: function-patch-and-transform
@@ -79,28 +78,26 @@ spec:
         apiVersion: pt.fn.crossplane.io/v1beta1
         kind: Resources
         resources:
-          - name: postgresql-cluster
+          - name: rds-instance
             base:
-              apiVersion: databases.do.crossplane.io/v1alpha1
-              kind: DatabaseCluster
+              apiVersion: rds.aws.m.upbound.io/v1beta1   # namespaced MR (.m. group) created in the XR's namespace
+              kind: Instance
               spec:
                 forProvider:
-                  engine: pg
-                  region: nyc3
-                writeConnectionSecretToRef:
-                  namespace: crossplane-system
+                  region: us-east-1
+                  engine: postgres
+                  engineVersion: "16"
+                  instanceClass: db.t4g.micro
+                  username: platformadmin
+                  manageMasterUserPassword: true   # master password lives in AWS Secrets Manager
+                  skipFinalSnapshot: true
             patches:
               - type: FromCompositeFieldPath
                 fromFieldPath: spec.storageGB
-                toFieldPath: spec.forProvider.size
-              - type: FromCompositeFieldPath
-                fromFieldPath: spec.nodeCount
-                toFieldPath: spec.forProvider.numNodes
+                toFieldPath: spec.forProvider.allocatedStorage
               - type: ToCompositeFieldPath
-                fromFieldPath: status.atProvider.uri
-                toFieldPath: status.connectionUri
-
-    # Function 2: Automatically marks XR as Ready when all MRs are healthy
+                fromFieldPath: status.atProvider.address
+                toFieldPath: status.address
     - step: auto-ready
       functionRef:
         name: function-auto-ready
@@ -117,7 +114,7 @@ flowchart LR
     Dev["Developer"] -->|"1. Selects Golden Path Template"| Portal["Backstage IDP Portal"]
     Portal -->|"2. Inputs Parameters (app_name, team)"| Scaffolder["Backstage Scaffolder Engine"]
     Scaffolder -->|"3. Template & Generate Repo"| GitHub["GitHub / GitLab Org"]
-    Scaffolder -->|"4. Provision Infrastructure"| Crossplane["Crossplane Database Claim"]
+    Scaffolder -->|"4. Provision Infrastructure"| Crossplane["Crossplane XDatabase (namespaced XR)"]
     Scaffolder -->|"5. Register in GitOps"| ArgoCD["Argo CD Application"]
 ```
 

@@ -162,7 +162,7 @@ Complex enterprise domains often exceed the context window, tool limit, or reaso
 ```mermaid
 sequenceDiagram
     participant User as Client App
-    participant Sup as Supervisor Agent (Claude 3.5 Sonnet)
+    participant Sup as Supervisor Agent (Claude Sonnet 4.6)
     participant Fin as Sub-Agent: Financial Analyst
     participant SQL as Sub-Agent: Redshift SQL Agent
     participant Sec as Sub-Agent: Compliance Auditor
@@ -199,7 +199,7 @@ bedrock_agent = boto3.client("bedrock-agent", region_name="us-east-1")
 bedrock_agent.update_agent(
     agentId="SUPERVISOR12",
     agentName="enterprise-wealth-supervisor",
-    foundationModel="us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+    foundationModel="us.anthropic.claude-sonnet-4-6",
     agentResourceRoleArn="arn:aws:iam::111122223333:role/BedrockSupervisorRole",
     agentCollaboration="SUPERVISOR_ROUTER",
     instruction=(
@@ -577,7 +577,7 @@ from mcp.client.streamable_http import streamablehttp_client
 
 # 1. Configure Amazon Bedrock Model with Cross-Region Inference Profile
 bedrock_model = BedrockModel(
-    model_id="us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+    model_id="us.anthropic.claude-sonnet-4-6",
     region_name="us-east-1",
     temperature=0.0,
     max_tokens=2048
@@ -798,7 +798,7 @@ Regulated enterprises mandate that prompts, RAG context, and model outputs never
 2. **Centralized Shared Services VPC Pattern (Route 53 Private Hosted Zones + Transit Gateway)**:
    - Instead of provisioning duplicate Interface VPC Endpoints in 50+ spoke workload VPCs (incurring hourly ENI charges per AZ per VPC), create the Bedrock Interface VPC Endpoints **once** in a centralized **Network / Shared Services VPC** with **Private DNS disabled** on the endpoint, then create a **Route 53 Private Hosted Zone** (`bedrock-runtime.<region>.amazonaws.com`) with an Alias `A` record pointing to the central VPC Endpoint regional DNS name, and associate that Private Hosted Zone with all spoke VPCs connected via **AWS Transit Gateway** (and on-premises via AWS Direct Connect + Route 53 Inbound Resolver Endpoints).
 3. **VPC Endpoint Policies**:
-   - Attach a resource-based VPC Endpoint Policy to restrict which principals (`aws:PrincipalOrgID`), which specific models (`arn:aws:bedrock:*::foundation-model/anthropic.claude-3-5-sonnet*`), or which Guardrails can be invoked through the network boundary:
+   - Attach a resource-based VPC Endpoint Policy to restrict which principals (`aws:PrincipalOrgID`), which specific models (`arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6*`), or which Guardrails can be invoked through the network boundary:
 
 ```json
 {
@@ -813,8 +813,8 @@ Regulated enterprises mandate that prompts, RAG context, and model outputs never
         "bedrock:InvokeModelWithResponseStream"
       ],
       "Resource": [
-        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20241022-v2:0",
-        "arn:aws:bedrock:*:111122223333:inference-profile/us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:*:111122223333:inference-profile/us.anthropic.claude-sonnet-4-6",
         "arn:aws:bedrock:us-east-1:111122223333:guardrail/*"
       ],
       "Condition": {
@@ -840,7 +840,7 @@ Amazon Bedrock offers two families of runtime inference APIs on `bedrock-runtime
 | **Request/Response Schema** | **Unified, model-agnostic schema** (`messages`, `system`, `inferenceConfig`, `toolConfig`, `guardrailConfig`). Identical code works across Anthropic Claude, Amazon Nova, Meta Llama, Mistral, and Cohere Command. | **Model-specific native JSON payload** (`anthropic_version` vs `messages` vs `inputText`). Switching models requires rewriting request construction and response parsing logic. |
 | **Native Tool Use** | Standardized `toolConfig` and `stopReason == "tool_use"` across all tool-capable models. | Model-specific tool schemas and stop sequences. |
 | **Prompt Caching & Guardrails** | Native `cachePoint: {"type": "default"}` blocks inside `system`, `messages`, and `toolConfig`; built-in `guardrailConfig` with selective `guarded_content` tags. | Requires model-specific cache headers or HTTP header configurations for Guardrails (`X-Amzn-Bedrock-GuardrailIdentifier`). |
-| **Model-Specific Parameters** | Passed cleanly via `additionalModelRequestFields` (e.g., Claude 3.7 extended thinking `{"thinking": {"type": "enabled", "budget_tokens": 2000}}`) and read via `additionalModelResponseFieldPaths`. | Passed directly in the raw JSON body. |
+| **Model-Specific Parameters** | Passed cleanly via `additionalModelRequestFields` (e.g., Claude Haiku 4.5 extended thinking `{"thinking": {"type": "enabled", "budget_tokens": 2000}}`, or `{"thinking": {"type": "adaptive"}}` on Claude Sonnet 4.6 and newer) and read via `additionalModelResponseFieldPaths`. | Passed directly in the raw JSON body. |
 | **When to Use `InvokeModel` Instead** | Use `Converse` for **all text, multimodal document/image, and tool-use conversational workloads**. | **Must use `InvokeModel`** for **Embedding models** (Titan Text Embeddings V2, Cohere Embed) and **Image/Video Generation models** (Amazon Titan Image Generator, Nova Canvas, Nova Reel, Stability AI), which do not follow a conversational turn schema. |
 
 ---
@@ -864,7 +864,7 @@ import boto3
 import json
 
 bedrock = boto3.client("bedrock-runtime", region_name="us-east-1")
-MODEL_ID = "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 tools = [
     {
@@ -978,10 +978,10 @@ bedrock_client = boto3.client("bedrock-runtime", config=resilient_config)
 To achieve 99.99% availability and optimal price-performance across Foundation Models:
 
 1. **Cross-Region Inference Profiles (System-Defined vs. Application Inference Profiles)**:
-   - **System-Defined Inference Profiles** (e.g., `us.anthropic.claude-3-5-sonnet-20241022-v2:0`) automatically route requests across `us-east-1`, `us-east-2`, and `us-west-2` based on real-time capacity and throttling state.
+   - **System-Defined Inference Profiles** (e.g., `us.anthropic.claude-sonnet-4-6`) automatically route requests across `us-east-1`, `us-east-2`, and `us-west-2` based on real-time capacity and throttling state.
    - **Application Inference Profiles (`create_inference_profile`)**: Wrap either a single-region foundation model or a Cross-Region system profile with custom **Cost Allocation Tags** so FinOps teams can track token spend per business unit, tenant, or microservice while preserving Cross-Region burst resiliency!
 2. **Amazon Bedrock Intelligent Prompt Routing**:
-   - Evaluates the complexity of each incoming prompt in real time using a lightweight router and routes simple prompts to a faster, cheaper model in the same family (e.g., Claude 3.5 Haiku or Amazon Nova Micro/Lite) while routing complex reasoning prompts to the flagship model (e.g., Claude 3.5 Sonnet or Amazon Nova Pro).
+   - Evaluates the complexity of each incoming prompt in real time using a lightweight router and routes simple prompts to a faster, cheaper model in the same family (e.g., Claude Haiku 4.5 or Amazon Nova Micro/Lite) while routing complex reasoning prompts to the flagship model (e.g., Claude Sonnet 4.6 or Amazon Nova Pro).
    - Reduces cost by up to 30–50% and improves latency without sacrificing quality on complex queries.
 
 ---
@@ -1026,7 +1026,7 @@ resource "aws_iam_role" "bedrock_agent_role" {
 resource "aws_bedrockagent_agent" "financial_agent" {
   agent_name                  = "prod-financial-analyst-agent"
   agent_resource_role_arn     = aws_iam_role.bedrock_agent_role.arn
-  foundation_model            = "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+  foundation_model            = "us.anthropic.claude-sonnet-4-6"
   idle_session_ttl_in_seconds = 900
   prepare_agent               = true
   instruction                 = "You are a senior institutional financial analyst agent. Always verify account balances using the ledger action group before answering."

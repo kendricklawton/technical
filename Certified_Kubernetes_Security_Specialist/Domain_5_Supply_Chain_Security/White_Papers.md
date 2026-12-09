@@ -19,11 +19,11 @@
 * **Essential Commands:**
   * Scan image for High and Critical vulnerabilities:
     ```bash
-    trivy image --severity HIGH,CRITICAL --ignore-unfixed <image-name>
+    trivy image --severity HIGH,CRITICAL --ignore-unfixed nginx:1.24.0
     ```
   * Generate Software Bill of Materials (SBOM) in SPDX format:
     ```bash
-    trivy image --format spdx-json --output sbom.spdx.json <image-name>
+    trivy image --format spdx-json --output sbom.spdx.json nginx:1.24.0
     ```
 
 ### 1.3 [Sigstore & Cosign Documentation](https://docs.sigstore.dev/cosign/overview/)

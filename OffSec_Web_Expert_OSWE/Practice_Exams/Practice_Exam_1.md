@@ -65,42 +65,42 @@ void importXml(@RequestBody String xml) throws Exception {
 
 **Q1.** The JWT filter selects the algorithm from the token header. Which forgery works given the RSA public key?
 
-- A. Craft an HS256 token signed with the public key as the HMAC secret.
-- B. Craft an `alg:none` token, which this verifier always rejects.
+- A. Craft an `alg:none` token, which this verifier always rejects.
+- B. Craft an HS256 token signed with the public key as the HMAC secret.
 - C. Brute-force the RSA private key from the public key.
 - D. Replay the admin's existing RS256 token without changes.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** When the verifier trusts the token's `alg` and you switch RS256→HS256, it HMAC-verifies with the public key (known) as the secret, so you forge admin tokens. `alg:none` is not indicated to be accepted (B); RSA keys are not brute-forceable (C); replay needs a token you do not have (D).
+**B.** When the verifier trusts the token's `alg` and you switch RS256→HS256, it HMAC-verifies with the public key (known) as the secret, so you forge admin tokens. `alg:none` is not indicated to be accepted (A); RSA keys are not brute-forceable (C); replay needs a token you do not have (D).
 </details>
 
 ---
 
 **Q2.** Where in the source did the bypass originate, for the report?
 
-- A. `JwtFilter.parse` trusting the token-supplied algorithm during verification.
+- A. `ImportController` parsing XML.
 - B. `SecurityConfig` mapping `/api/admin/**` to `hasRole("ADMIN")`.
 - C. `ReportController` deserialising bytes.
-- D. `ImportController` parsing XML.
+- D. `JwtFilter.parse` trusting the token-supplied algorithm during verification.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The algorithm-confusion flaw is in `JwtFilter.parse`. `SecurityConfig` (B) is the correct-looking authorisation rule the bypass defeats; C and D are the *RCE* sinks, not the auth bypass.
+**D.** The algorithm-confusion flaw is in `JwtFilter.parse`. `SecurityConfig` (B) is the correct-looking authorisation rule the bypass defeats; A and C are the *RCE* sinks, not the auth bypass.
 </details>
 
 ---
 
 **Q3.** Having reached admin, which endpoint is the most direct RCE sink?
 
-- A. `/api/admin/report`, which calls `readObject` on request bytes.
+- A. `/api/admin/report`, which only renders a string.
 - B. `/api/import`, which only reads files via XXE.
-- C. `/api/admin/report`, which only renders a string.
+- C. `/api/admin/report`, which calls `readObject` on request bytes.
 - D. `SecurityConfig`, which executes the gadget.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** `readObject` on untrusted bytes with Commons-Collections present is the deserialization RCE. `/api/import` gives file read (useful but not direct RCE) (B); the render is downstream of the sink (C); `SecurityConfig` executes nothing (D).
+**C.** `readObject` on untrusted bytes with Commons-Collections present is the deserialization RCE. `/api/import` gives file read (useful but not direct RCE) (B); the render is downstream of the sink (A); `SecurityConfig` executes nothing (D).
 </details>
 
 ---
@@ -121,28 +121,28 @@ void importXml(@RequestBody String xml) throws Exception {
 
 **Q5.** Your exploit should generate the gadget payload how?
 
-- A. Invoke ysoserial (or embed the bytes) in the script and POST them to the sink.
+- A. Use sqlmap to build the Java object.
 - B. Ask the grader to run ysoserial and paste the output.
 - C. Generate random bytes until deserialization succeeds.
-- D. Use sqlmap to build the Java object.
+- D. Invoke ysoserial (or embed the bytes) in the script and POST them to the sink.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The single-command script produces the payload (subprocess or embedded) and sends it. Manual paste (B) breaks automation; randomness (C) will not deserialise; sqlmap (D) is unrelated.
+**D.** The single-command script produces the payload (subprocess or embedded) and sends it. Manual paste (B) breaks automation; randomness (C) will not deserialise; sqlmap (A) is unrelated.
 </details>
 
 ---
 
 **Q6.** If the public key is not exposed, how does the XXE help?
 
-- A. Read a server file (config/keystore) via an external entity to recover the key or secret.
+- A. Bypass the JWT filter without any key.
 - B. Execute commands directly through the XML parser.
-- C. Bypass the JWT filter without any key.
+- C. Read a server file (config/keystore) via an external entity to recover the key or secret.
 - D. Deserialise the report object remotely.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** The default `DocumentBuilderFactory` allows XXE file read; recover the key material, then perform the JWT forgery. XXE here is file read, not direct exec (B); it does not itself bypass JWT (C) or deserialise (D).
+**C.** The default `DocumentBuilderFactory` allows XXE file read; recover the key material, then perform the JWT forgery. XXE here is file read, not direct exec (B); it does not itself bypass JWT (A) or deserialise (D).
 </details>
 
 ---
@@ -163,56 +163,56 @@ void importXml(@RequestBody String xml) throws Exception {
 
 **Q8.** Which debugger approach best confirms the chain before you finalise the exploit?
 
-- A. Attach via JDWP and breakpoint `JwtFilter.parse` and `ReportController.build` to watch the forged token and payload.
+- A. Rely only on static reading; debugging is not allowed.
 - B. Recompile the app with print statements the grader must add.
 - C. Use dnSpy to debug the JVM.
-- D. Rely only on static reading; debugging is not allowed.
+- D. Attach via JDWP and breakpoint `JwtFilter.parse` and `ReportController.build` to watch the forged token and payload.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** JDWP breakpoints confirm the forged token is accepted and the payload reaches `readObject`. Editing the app (B) is intrusive/unnecessary; dnSpy (C) is for .NET; debugging *is* allowed and encouraged (D is false).
+**D.** JDWP breakpoints confirm the forged token is accepted and the payload reaches `readObject`. Editing the app (B) is intrusive/unnecessary; dnSpy (C) is for .NET; debugging *is* allowed and encouraged (A is false).
 </details>
 
 ---
 
 **Q9.** The RS256→HS256 forgery requires the public key in which form for the HMAC step?
 
-- A. The exact public-key bytes the server uses to verify, used verbatim as the HMAC secret.
-- B. The private key, derived from the public key.
+- A. The private key, derived from the public key.
+- B. The exact public-key bytes the server uses to verify, used verbatim as the HMAC secret.
 - C. A base64 of any RSA key, since the server ignores the value.
 - D. The server's TLS certificate chain.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** You must HMAC with the precise public-key representation the server verifies against (often the PEM bytes). You do not need/cannot get the private key (B); the value is not ignored (C); the TLS chain (D) is unrelated to JWT signing.
+**B.** You must HMAC with the precise public-key representation the server verifies against (often the PEM bytes). You do not need/cannot get the private key (A); the value is not ignored (C); the TLS chain (D) is unrelated to JWT signing.
 </details>
 
 ---
 
 **Q10.** Which remediation set correctly addresses this application?
 
-- A. Pin the JWT algorithm server-side, avoid `readObject` on untrusted input (or use allow-list filters), and disable XXE in the parser.
+- A. Add a WAF rule blocking the word "CommonsCollections".
 - B. Rotate the RSA keys weekly and keep the algorithm-from-token behaviour.
-- C. Add a WAF rule blocking the word "CommonsCollections".
+- C. Pin the JWT algorithm server-side, avoid `readObject` on untrusted input (or use allow-list filters), and disable XXE in the parser.
 - D. Switch the report endpoint to GET.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** Fix each link: pin the alg (bypass), remove/guard deserialization (RCE), disable external entities (XXE). Rotating keys while trusting the token alg (B) still allows confusion; WAF keyword blocks (C) are bypassable; HTTP method (D) is irrelevant.
+**C.** Fix each link: pin the alg (bypass), remove/guard deserialization (RCE), disable external entities (XXE). Rotating keys while trusting the token alg (B) still allows confusion; WAF keyword blocks (A) are bypassable; HTTP method (D) is irrelevant.
 </details>
 
 ---
 
 **Q11.** Your exploit works on your pre-authenticated session but fails from a clean checkout. Likely cause?
 
-- A. The script assumes state (a prior token/cookie) instead of performing the bypass itself each run.
-- B. Python is too slow to forge JWTs.
+- A. Python is too slow to forge JWTs.
+- B. The script assumes state (a prior token/cookie) instead of performing the bypass itself each run.
 - C. ysoserial cannot run twice on the same host.
 - D. The target only accepts one exploit attempt ever.
 
 <details><summary>Show Answer & Explanation</summary>
 
-**A.** A non-reproducible exploit usually leans on pre-existing state; it must perform the forgery and chain from scratch every run. Speed (B), ysoserial reuse (C), and a one-shot target (D) are not the issue.
+**B.** A non-reproducible exploit usually leans on pre-existing state; it must perform the forgery and chain from scratch every run. Speed (A), ysoserial reuse (C), and a one-shot target (D) are not the issue.
 </details>
 
 ---

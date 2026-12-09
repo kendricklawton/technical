@@ -4,8 +4,9 @@
 
 ## Exercise 1: Configure Cloud Storage Lifecycle Transition Policy
 
+Save the following as `lifecycle.json`:
+
 ```json
-// lifecycle.json
 {
   "rule": [
     {

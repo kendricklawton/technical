@@ -43,8 +43,12 @@ kubectl -n kube-system edit cm cilium-config
 # devices: eth1
 kubectl -n kube-system rollout restart ds cilium
 kubectl -n kube-system rollout status ds cilium
-# Test cross-node ping
-kubectl run test-w1 --image=busybox --restart=Never --overrides='{"spec":{"nodeName":"cka-worker1"}}' -- ping -c 3 <pod-ip-on-w2>
+# Test cross-node ping: target pod pinned to cka-worker2, client pod pinned to cka-worker1
+kubectl run test-w2 --image=busybox:1.36 --restart=Never --overrides='{"apiVersion":"v1","spec":{"nodeName":"cka-worker2"}}' -- sleep 3600
+kubectl wait --for=condition=Ready pod/test-w2 --timeout=90s
+W2_POD_IP=$(kubectl get pod test-w2 -o jsonpath='{.status.podIP}')
+kubectl run test-w1 --image=busybox:1.36 --restart=Never --rm -it --overrides='{"apiVersion":"v1","spec":{"nodeName":"cka-worker1"}}' -- ping -c 3 "$W2_POD_IP"
+kubectl delete pod test-w2
 ```
 
 ---
@@ -258,13 +262,14 @@ cat /opt/cka/node_ips.txt
 
 **Solution:**
 ```bash
-ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \
+etcdctl --endpoints=https://127.0.0.1:2379 \
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \
   --cert=/etc/kubernetes/pki/etcd/server.crt \
   --key=/etc/kubernetes/pki/etcd/server.key \
   snapshot save /var/backups/etcd-backup-droplet.db
 
-ETCDCTL_API=3 etcdctl --write-out=table snapshot status /var/backups/etcd-backup-droplet.db
+# etcd 3.6 moved offline snapshot inspection to etcdutl (`etcdctl snapshot status` no longer exists)
+etcdutl snapshot status /var/backups/etcd-backup-droplet.db --write-out=table
 ```
 
 ---
@@ -357,23 +362,26 @@ EOF
 
 ---
 
-### Task 14: Kube-Proxy IPVS Mode Migration (Weight: 6%)
+### Task 14: Kube-Proxy nftables Mode Migration (Weight: 6%)
 **Context:** `kubectl config use-context cka-cluster`  
-**Scenario:** The cluster network team requests migrating `kube-proxy` from legacy `iptables` mode to high-performance `ipvs` mode.
+**Scenario:** The cluster network team requests migrating `kube-proxy` from the default `iptables` mode to the `nftables` backend (GA since v1.33; the `ipvs` mode is deprecated as of v1.35 and must not be used).
 **Requirements:**
 1. Edit ConfigMap `kube-proxy` in `kube-system`.
-2. Change `mode: ""` to `mode: "ipvs"`.
+2. Change `mode: ""` to `mode: "nftables"` inside the embedded `config.conf` (`KubeProxyConfiguration`).
 3. Restart `kube-proxy` daemonset: `kubectl rollout restart ds/kube-proxy -n kube-system`.
-4. Verify kube-proxy logs display `Using ipvs Proxier`.
+4. Verify kube-proxy logs display `Using nftables Proxier` and that the node has an `ip kube-proxy` nftables table.
 
 **Solution:**
 ```bash
 kubectl -n kube-system edit cm kube-proxy
-# Set: mode: "ipvs"
+# In data."config.conf" set: mode: "nftables"
 kubectl -n kube-system rollout restart ds kube-proxy
 kubectl -n kube-system rollout status ds kube-proxy
-kubectl -n kube-system logs -l k8s-app=kube-proxy --tail=20 | grep -i ipvs
+kubectl -n kube-system logs -l k8s-app=kube-proxy --tail=50 | grep -i proxier
+# On any node:
+sudo nft list table ip kube-proxy | head -20
 ```
+A ConfigMap edit alone changes nothing: kube-proxy reads `config.conf` only at start-up, so the DaemonSet restart is mandatory. Service traffic should be re-tested afterwards (`kubectl run tmp --rm -it --image=busybox:1.36 --restart=Never -- nslookup kubernetes.default` exercises the `kube-dns` ClusterIP through the new rules), because any host-level tooling that inspected `iptables -t nat -L KUBE-SERVICES` will now find those chains empty.
 
 ---
 

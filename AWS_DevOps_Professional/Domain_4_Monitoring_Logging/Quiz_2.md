@@ -50,7 +50,7 @@ An enterprise operates 200 AWS member accounts organized into Application, Secur
 **Which AWS architecture fulfills this enterprise requirement with MINIMAL ongoing maintenance?**
 - A. Deploy **AWS CloudWatch Cross-Account Observability** using AWS Observability Access Manager (OAM): Create an OAM **Sink** in the monitoring account sharing metrics, logs, and traces, and deploy OAM **Links** in all 200 member accounts using CloudFormation StackSets across the AWS Organization.
 - B. Author an Amazon EventBridge cross-account bus in each member account that forwards all CloudWatch alarm events to the monitoring account's default bus.
-- C. Configure CloudWatch Metric Streams in each of the 200 member accounts pointing to an Amazon Kinesis Data Firehose in the monitoring account that writes to an S3 data lake.
+- C. Configure CloudWatch Metric Streams in each of the 200 member accounts pointing to an Amazon Data Firehose in the monitoring account that writes to an S3 data lake.
 - D. Create an IAM role named `CrossAccountMonitoringRole` in each member account granting read-only CloudWatch access, and configure an AWS Lambda function to assume roles in a loop.
 
 ---
@@ -60,7 +60,7 @@ An enterprise operates 200 AWS member accounts organized into Application, Secur
 A DevOps engineering team needs to stream all AWS infrastructure and custom metrics continuously to a third-party observability platform (Datadog/Splunk) with sub-two-minute latency. Past implementations using API polling via `GetMetricData` encountered severe API throttling (`ThrottlingException`) and incurred thousands of dollars in CloudWatch API request fees.
 
 **Which architectural pattern provides continuous, low-cost, near-real-time metric delivery to third-party destinations?**
-- A. Configure a **CloudWatch Metric Stream** targeting an **Amazon Kinesis Data Firehose** delivery stream configured with the third-party platform's HTTP endpoint destination, exporting metrics in OpenTelemetry (OTel) v0.7 or JSON format.
+- A. Configure a **CloudWatch Metric Stream** targeting an **Amazon Data Firehose** delivery stream configured with the third-party platform's HTTP endpoint destination, exporting metrics in OpenTelemetry (OTel) v0.7 or JSON format.
 - B. Deploy an EC2 instance running the third-party agent that invokes the `ListMetrics` and `GetMetricData` APIs sequentially across all regions every 30 seconds.
 - C. Configure CloudWatch Logs Subscription Filters on all log groups to pipe raw execution logs to an Amazon OpenSearch Service cluster.
 - D. Write an AWS Step Functions state machine that invokes `PutMetricData` to mirror metrics to an external Amazon S3 bucket encrypted with SSE-KMS.
@@ -167,7 +167,7 @@ In queue-driven worker fleets, scaling solely on raw queue size (`ApproximateNum
 Traditionally, exporting metrics to external tools required polling the `GetMetricData` API, which is slow (batch polling cycles), expensive at scale, and subject to API request rate limits (`ThrottlingException`).
 
 **CloudWatch Metric Streams** provides a continuous, fully managed, push-based streaming architecture:
-- Metric Streams streams metrics to **Amazon Kinesis Data Firehose** with near-real-time latency (sub-2-minute).
+- Metric Streams streams metrics to **Amazon Data Firehose** with near-real-time latency (sub-2-minute).
 - Firehose can deliver metrics directly to pre-integrated HTTP partner endpoints (Datadog, Splunk, Dynatrace, New Relic) or Amazon S3.
 - It supports filtering by namespace and outputs data in industry-standard **OpenTelemetry (OTel)** or JSON format.
 - It eliminates API polling completely and dramatically lowers data ingestion costs.
