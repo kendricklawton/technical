@@ -153,7 +153,7 @@ Every run in the organization must receive the Terraform variable `allowed_regio
 **Correct Answer: B**
 
 #### Explanation
-What normally beats a variable set? Workspace variables, CLI `-var` values, and local `TF_VAR_` values all outrank ordinary variable sets. A priority variable set wins even against command-line values. From highest to lowest, the order is: priority sets, then CLI `-var`/`-var-file`, local `TF_VAR_` values, workspace variables, workspace-scoped sets, project-scoped sets, global sets, `*.auto.tfvars`, and finally `terraform.tfvars`.
+What normally beats a variable set? Workspace variables, CLI `-var` values, and local `TF_VAR_` values all outrank ordinary variable sets. A priority variable set wins even against command-line values. From highest to lowest, the order is: priority sets, then CLI `-var`/`-var-file`, local `TF_VAR_` values, workspace variables, sets scoped to workspaces or projects, global sets, `*.auto.tfvars`, and finally `terraform.tfvars`.
 
 #### Distractor Analysis
 - **Why A is incorrect**: An ordinary global set has almost the lowest precedence, so workspace variables and `-var` override it.

@@ -56,7 +56,7 @@ Does deleting a workspace ever destroy infrastructure? Never. A workspace is jus
 
 ### Question 3 (Objective 6b)
 
-A colleague's `terraform apply` is running against shared S3 state that uses `use_lockfile = true`.
+A colleague's `terraform apply` is running against shared S3 state and holds its state lock.
 
 **Which TWO commands can you run against the same configuration without waiting for the colleague's lock? (Select TWO)**
 
@@ -72,7 +72,7 @@ A colleague's `terraform apply` is running against shared S3 state that uses `us
 **Correct Answers: B, C**
 
 #### Explanation
-Which commands touch state at all? `fmt` only reads and rewrites files, and `validate` checks the configuration against provider schemas, so neither reads or locks state. The other commands must acquire the lock first. With the default `-lock-timeout=0s`, they fail immediately with `Error acquiring the state lock`, which shows the lock ID, who holds it, and since when.
+Which commands touch state at all? `fmt` only reads and rewrites files, and `validate` checks the configuration against provider schemas, so neither reads or locks state. The other commands must acquire the lock first, so while the colleague holds it they fail with `Error acquiring the state lock`, which shows the lock ID, who holds it, and since when.
 
 #### Distractor Analysis
 - **Why A is incorrect**: `plan` locks the state while it refreshes and computes the diff.
@@ -84,7 +84,7 @@ Which commands touch state at all? `fmt` only reads and rewrites files, and `val
 
 ### Question 4 (Objective 6b)
 
-Two pipelines share one S3 state with `use_lockfile = true`. When they overlap, the second one fails at once with `Error acquiring the state lock`.
+Two pipelines share one S3 state with locking enabled. When they overlap, the second one fails at once with `Error acquiring the state lock`.
 
 **Which change makes the second job wait up to ten minutes while both jobs keep using locking?**
 
@@ -111,24 +111,14 @@ What does Terraform do by default when the lock is held? It gives up immediately
 
 ### Question 5 (Objective 6c)
 
-```hcl
-terraform {
-  backend "s3" {
-    bucket = var.state_bucket
-    key    = "app/terraform.tfstate"
-    region = "us-east-1"
-  }
-}
-```
+The `network` configuration uses the CLI workspaces `default`, `staging` and `prod`, all with one S3 backend. The `app` configuration reads it with `terraform_remote_state`, and `app`'s `prod` workspace must use the outputs of `network`'s `prod` workspace.
 
-`terraform init` fails with `Variables not allowed`. Each environment has its own state bucket, and environment-specific settings must stay out of the `.tf` files.
+**What does the data source need?**
 
-**Which approach works?**
-
-- **A.** Omit `bucket` from the block and run `terraform init -backend-config=prod.s3.tfbackend`
-- **B.** Compute the bucket name in a local value from `terraform.workspace`
-- **C.** Move the `backend` block into a child module that takes the bucket name as an input
-- **D.** Keep `var.state_bucket` in the block and set `TF_VAR_state_bucket` before running `terraform init`
+- **A.** `workspace = "prod"`, or `workspace = terraform.workspace` to follow the reader
+- **B.** Nothing, because the data source reads the workspace whose name matches the reader's
+- **C.** Nothing, because the data source reads the most recently applied workspace in the backend
+- **D.** The expression `outputs["prod"].vpc_id`, because outputs are grouped by workspace
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -136,12 +126,12 @@ terraform {
 **Correct Answer: A**
 
 #### Explanation
-Why can't a backend use variables? Terraform configures the backend during `init`, before it evaluates any variables, locals, or data sources. Partial configuration solves this: leave the environment-specific arguments out of the block and supply them with `-backend-config=<file>` (the suggested extension is `.tfbackend`) or `-backend-config="key=value"`. To switch environments on a workstation, use `terraform init -reconfigure -backend-config=dev.s3.tfbackend`, so dev state is never migrated into prod.
+Which workspace does `terraform_remote_state` read? The one named in its `workspace` argument, or `default` when the argument is omitted, whatever workspace the reader has selected. `workspace = "prod"` reads `network`'s `prod` state. `workspace = terraform.workspace` reads the workspace with the reader's own name, so `staging` reads `staging` and `prod` reads `prod`.
 
 #### Distractor Analysis
-- **Why B is incorrect**: Backend blocks reject local values for the same reason they reject variables.
-- **Why C is incorrect**: Backends belong to the root module. Terraform ignores a `backend` block in a child module and shows a warning.
-- **Why D is incorrect**: A backend block cannot reference `var.*` however the variable is set, so the same error appears.
+- **Why B is incorrect**: Without a `workspace` argument, the data source reads the `default` workspace, even when the reader is in `prod`.
+- **Why C is incorrect**: The data source never looks at when workspaces were applied. It reads `default` unless told otherwise.
+- **Why D is incorrect**: `outputs` holds the root outputs of one workspace's state. The workspace is chosen with the `workspace` argument, not inside `outputs`.
 </details>
 
 ---
@@ -222,14 +212,14 @@ What does the data source actually fetch? The whole state snapshot. Only the roo
 
 ### Question 9 (Objective 6d)
 
-Someone changed `backup_retention_period` on `aws_db_instance.orders` from 7 to 14 in the AWS console. The configuration still says 7. The team decides that 14 is correct, and Terraform must keep enforcing it.
+Someone changed `instance_type` on `aws_instance.app` from `t3.micro` to `t3.large` in the AWS console. Afterwards, `terraform state show aws_instance.app` still prints `instance_type = "t3.micro"`.
 
-**What prevents the next normal apply from setting the value back to 7?**
+**Why?**
 
-- **A.** Approve a `terraform apply -refresh-only` so that state records 14
-- **B.** Add `lifecycle { ignore_changes = [backup_retention_period] }`
-- **C.** Change the configuration to `backup_retention_period = 14`
-- **D.** Remove the database from state and import it again
+- **A.** The console change failed, because the state lock prevented it
+- **B.** The AWS provider caches attributes for 24 hours before reading them again
+- **C.** `state show` prints the stored state and does not refresh it from AWS
+- **D.** `state show` prints the values from the configuration, not from the state
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -237,12 +227,12 @@ Someone changed `backup_retention_period` on `aws_db_instance.orders` from 7 to 
 **Correct Answer: C**
 
 #### Explanation
-What does a normal plan compare? The configuration against the refreshed real infrastructure. As long as the configuration says 7, every normal plan proposes changing 14 back to 7, whatever the state contains. Changing the configuration makes the desired value agree with the live database. Refresh-only mode is for reviewing drift and updating state. It never changes what the configuration declares.
+Where does `terraform state show` get its data? Only from the latest state snapshot, without contacting AWS. The stored state changes only when Terraform saves a refresh, for example in an approved `terraform apply -refresh-only` or a normal apply. `terraform plan` reports the drift without saving it.
 
 #### Distractor Analysis
-- **Why A is incorrect**: State is updated to 14, but the configuration still says 7, so the next normal plan reverts the change.
-- **Why B is incorrect**: The plan stops reverting, but Terraform also stops managing the setting, which breaks the requirement to keep enforcing it.
-- **Why D is incorrect**: Re-importing records 14 in state, but the configuration still declares 7, so the plan reverts it in the same way.
+- **Why A is incorrect**: State locks control Terraform runs only. They cannot stop changes made in the AWS console.
+- **Why B is incorrect**: Providers keep no cache between runs. `state show` simply never asks AWS.
+- **Why D is incorrect**: `state show` reads the state, not the configuration, which is why it can disagree with both the configuration and AWS.
 </details>
 
 ---

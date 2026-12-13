@@ -256,15 +256,13 @@ Is there a log level that changes the format? Yes. `TF_LOG=JSON` enables logging
 
 ### Question 10 (Objective 7c)
 
-A CI job stores stdout (the human-readable plan) as an artifact and streams stderr to the job console. Engineers want a `DEBUG` log kept as a separate file, without flooding the console.
+**Which TWO statements about Terraform's detailed logs are true? (Select TWO)**
 
-**Which TWO statements are true? (Select TWO)**
-
-- **A.** `TF_LOG_PATH=debug.log` alone enables logging at `TRACE` level
-- **B.** With `TF_LOG=DEBUG`, log lines are written to stdout along with the plan
-- **C.** Without `TF_LOG_PATH`, enabled log output goes to stderr
-- **D.** With `TF_LOG=DEBUG` and `TF_LOG_PATH=debug.log`, log output is appended to `debug.log`
-- **E.** The `-no-color` flag sends log lines to a separate stream
+- **A.** `terraform apply -debug` turns on `DEBUG` logging for that one run
+- **B.** `TF_LOG=INFO` also writes `DEBUG` and `TRACE` messages
+- **C.** Level names are not case-sensitive, so `TF_LOG=debug` works like `TF_LOG=DEBUG`
+- **D.** Lines from provider plugins carry the plugin's name, such as `provider.terraform-provider-aws_v6.0.0_x5`
+- **E.** Terraform reads `TF_LOG` only from the CLI configuration file (`.terraformrc`), not from the shell environment
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -272,12 +270,12 @@ A CI job stores stdout (the human-readable plan) as an artifact and streams stde
 **Correct Answers: C, D**
 
 #### Explanation
-Where do logs go by default? To stderr, which here is the job console. Setting `TF_LOG_PATH` as well sends the enabled log output to that file instead, appending on every run. The console then shows only Terraform's normal messages, and the archived file holds the full `DEBUG` log.
+How does Terraform read the `TF_LOG` value? It matches the level name without regard to case, so `debug` and `DEBUG` select the same level. Log lines written by a provider plugin are prefixed with the plugin's name and version, which separates them from Terraform Core's lines when you report a provider bug.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Without a level from `TF_LOG`, `TF_LOG_CORE`, or `TF_LOG_PROVIDER`, nothing is logged, so the file stays empty.
-- **Why B is incorrect**: Logs go to stderr, not stdout, so they never reach the plan artifact.
-- **Why E is incorrect**: `-no-color` only removes color codes from normal output. It does not redirect logs.
+- **Why A is incorrect**: Terraform has no `-debug` flag. The command fails with `Failed to parse command-line flags`, because logging is controlled by environment variables.
+- **Why B is incorrect**: A level includes itself and the less detailed levels. `INFO` writes `INFO`, `WARN` and `ERROR` messages, not `DEBUG` or `TRACE`.
+- **Why E is incorrect**: `TF_LOG` is an environment variable. The CLI configuration file has no logging setting.
 </details>
 
 ---

@@ -28,7 +28,7 @@ Use the scenarios to practice choosing between plausible actions under a specifi
 | 3 | [HCP Terraform & Cross-Domain Synthesis](./Practice_Exam_3.md) | 25 | 30 min | 8a–8d, plus a 10-question review of 2a, 3d, 4e–4h, 6d and 7a | At the end of the file |
 | 4 | [Full-Length Final Simulation](./Practice_Exam_4_Full_Length_Simulation.md) | 57 | 60 min | All 37 objectives | [Separate answer key](./Practice_Exam_4_Answer_Key.md) |
 
-The four exams contain 132 questions. The eight domain quizzes contain another 105, with 9, 11, 21, 20, 10, 11, 10, and 13 questions in Domains 1–8 respectively.
+The four exams contain 132 questions. The 32 domain quizzes, four per domain, contain another 420. Each quiz has 9, 11, 21, 20, 10, 11, 10, or 13 questions in Domains 1–8 respectively.
 
 **What each exam emphasizes:**
 - **Practice Exam 1:**
@@ -70,7 +70,7 @@ The four exams contain 132 questions. The eight domain quizzes contain another 1
 - A **"Select TWO"** question counts as correct only if **both** choices are right.
 - **Target 80% or higher on every exam:** 20 / 25 on Practice Exams 1–3, and 46 / 57 on Practice Exam 4. HashiCorp doesn't publish its passing score, so aim high.
 - **Guessed answers count as misses** when you review. Read the explanation for every question you weren't sure of, even if you got it right.
-- **Two or more misses in one domain:** re-read that domain's Study Guide, especially its *Exam-Critical Details* section, and retake its domain quiz before the next exam.
+- **Two or more misses in one domain:** re-read that domain's Study Guide, especially its *Exam-Critical Details* section, and take one of its quizzes that you have not taken yet before the next exam.
 
 | Score on Practice Exam 4 | What to do next |
 | :--- | :--- |

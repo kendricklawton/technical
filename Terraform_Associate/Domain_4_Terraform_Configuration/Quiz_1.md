@@ -368,28 +368,7 @@ Why can't Terraform infer this dependency? The instance needs the policy's effec
 
 ### Question 11 (Objective 4f)
 
-```hcl
-resource "aws_security_group" "app" {
-  name_prefix = "app-"
-  vpc_id      = var.vpc_id
-
-  lifecycle {
-    create_before_destroy = false
-  }
-}
-
-resource "aws_launch_template" "app" {
-  name_prefix            = "app-"
-  image_id               = var.ami_id
-  vpc_security_group_ids = [aws_security_group.app.id]
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-```
-
-**True or False:** When a change to `var.vpc_id` forces the security group to be replaced, Terraform creates the new group before destroying the old one, even though the group sets `create_before_destroy = false`.
+**True or False:** Terraform rejects `prevent_destroy = var.protect` in a `lifecycle` block, even when `var.protect` has a default value.
 
 - **A.** True
 - **B.** False
@@ -400,10 +379,10 @@ resource "aws_launch_template" "app" {
 **Correct Answer: A (True)**
 
 #### Explanation
-Why doesn't the explicit `false` win? When a resource uses `create_before_destroy`, Terraform applies the same behaviour to every resource it depends on and records that in state. Destroying the dependency first while the dependent keeps the "create first" order would create a cycle in the graph. The plan shows the group as `+/-` (create the replacement, then destroy the old one) without raising an error, and `name_prefix` lets the old and new groups exist side by side.
+When does Terraform process `lifecycle` settings? While it builds the dependency graph, which is too early to evaluate expressions. So every `lifecycle` argument must be a literal value, and `terraform validate` stops with `Variables not allowed`. A default value does not change that. To protect a resource only in some environments, use a provider setting that accepts expressions, such as `deletion_protection = var.protect` on an `aws_db_instance`.
 
 #### Distractor Analysis
-- **Why B (False) is incorrect**: You cannot override the propagated behaviour with `false`, so the old group is not destroyed first.
+- **Why B (False) is incorrect**: `lifecycle` arguments accept only literal values, whether or not the variable has a default. The error is `Variables not allowed`.
 </details>
 
 ---

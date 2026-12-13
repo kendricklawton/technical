@@ -335,7 +335,7 @@ While writing new resources, an engineer wants to see after each edit whether Te
 **Correct Answer: D**
 
 #### Explanation
-Which command compares the edited configuration with real infrastructure? `terraform plan`. It refreshes the tracked objects, compares them with the configuration, and lists each proposed action (create, update in place, replace, destroy) without changing anything. Running it after each edit is the feedback loop of the Write stage.
+Which command compares the edited configuration with real infrastructure? `terraform plan`. It refreshes the tracked objects, compares them with the configuration, and lists each proposed action (create, update in place, replace, destroy). Running it after each edit is the feedback loop of the Write stage.
 
 #### Distractor Analysis
 - **Why A is incorrect**: `validate` checks syntax and internal consistency, but it computes no resource actions.
@@ -347,15 +347,13 @@ Which command compares the edited configuration with real infrastructure? `terra
 
 ### Question 14 (Objective 3e)
 
-In an initialized working directory, an engineer runs `terraform apply` with no plan file and no options, then approves the plan.
+**Which TWO conditions make `terraform apply` fail with an error before it changes any infrastructure? (Select TWO)**
 
-**Which TWO things does Terraform do? (Select TWO)**
-
-- **A.** Upgrades providers to the newest allowed versions before planning
-- **B.** Creates a new plan, displays it, and waits for the engineer to type `yes`
-- **C.** Skips refreshing, because `apply` trusts the state from the last run
-- **D.** Rewrites the configuration files in canonical format before planning
-- **E.** Records the results, including new resource IDs and root outputs, in state
+- **A.** A `.tf` file is not in the canonical `terraform fmt` style
+- **B.** Another run holds the state lock, and no `-lock-timeout` is set
+- **C.** The plan would destroy at least one resource
+- **D.** No `terraform.tfvars` file exists, but every variable has a default
+- **E.** A provider that the configuration requires is not installed in the working directory
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -363,12 +361,12 @@ In an initialized working directory, an engineer runs `terraform apply` with no 
 **Correct Answers: B, E**
 
 #### Explanation
-What does `apply` do when you don't give it a plan? It plans first: it refreshes, computes the changes, prints them, and asks `Do you want to perform these actions?`, continuing only on `yes` (or with `-auto-approve`). After making the changes, it writes the new state, including the IDs and attributes of created objects and the root module's output values.
+What does an apply need before it can plan? An initialized working directory and the state lock. A missing provider stops it with an error that asks for `terraform init`, and a lock held by another run stops it with `Error acquiring the state lock`, because the default lock timeout is zero. Formatting, destroy actions and a missing `terraform.tfvars` file never stop an apply.
 
 #### Distractor Analysis
-- **Why A is incorrect**: `apply` never runs `init`, and only `init -upgrade` upgrades providers.
-- **Why C is incorrect**: `apply` refreshes by default, just like `plan`. `-refresh=false` turns that off.
-- **Why D is incorrect**: Formatting is a separate command, `terraform fmt`. `apply` never edits your files.
+- **Why A is incorrect**: Plan and apply never check formatting. Only `terraform fmt -check` reports it.
+- **Why C is incorrect**: A destroy action appears in the plan, and the apply goes ahead once someone approves it.
+- **Why D is incorrect**: `terraform.tfvars` is optional, and variables with defaults need no other value.
 </details>
 
 ---
