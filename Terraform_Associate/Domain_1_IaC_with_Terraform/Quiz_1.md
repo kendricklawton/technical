@@ -2,30 +2,20 @@
 
 **Exam:** HashiCorp Certified: Terraform Associate (004)
 **Domain weight:** n/a (HashiCorp publishes no domain weights)
-**Format:** 9 scenario questions · answers hidden · full distractor analysis
+**Format:** 9 exam-style questions (5 multiple choice · 2 multiple answer · 2 true/false) · about 1 minute each · answers hidden · full distractor analysis
 
 ---
 
-### Question 1: Converging after a manual deletion (Objective 1a)
+### Question 1 (Objective 1a)
 
-A retail team used to build its web tier with a Bash script that ran `aws ec2 run-instances --count 3` every time it executed. The team replaced the script with this configuration, applied it successfully, and stores state in an S3 backend:
+A configuration declares `aws_instance.web` with `count = 3` and has been applied. Someone then terminates `aws_instance.web[1]` in the AWS console.
 
-```hcl
-resource "aws_instance" "web" {
-  count         = 3
-  ami           = "ami-0c55b159cbfafe1f0"
-  instance_type = "t3.micro"
-}
-```
+**What does the next `terraform apply` propose?**
 
-Overnight, an on-call engineer terminated the instance tracked as `aws_instance.web[1]` from the EC2 console. Nobody changed the configuration.
-
-**Which plan does the next `terraform apply` propose?**
-
-- **A.** Create three new instances, because every apply provisions the full `count` again, exactly as the old script did
-- **B.** No changes, because the last state snapshot still records three instances and planning trusts that record
-- **C.** Create one instance at `aws_instance.web[1]` and leave `web[0]` and `web[2]` untouched
-- **D.** An error, because the missing instance must be brought back with an `import` block before planning can continue
+- **A.** No changes, because the state file still records three instances
+- **B.** Create three new instances, because `count = 3` launches three on every apply
+- **C.** Create one instance at `aws_instance.web[1]`
+- **D.** An error until `web[1]` is removed with `terraform state rm`
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -33,36 +23,52 @@ Overnight, an on-call engineer terminated the instance tracked as `aws_instance.
 **Correct Answer: C**
 
 #### Explanation
-What does `count = 3` actually say? It declares a desired end state of three instances, not an instruction to launch three. Before it computes a diff, `terraform plan` (and the plan inside `terraform apply`) refreshes every object recorded in state. The AWS provider reports `web[1]` as terminated, so Terraform drops it from the in-memory state, compares desired (three) with actual (two), and proposes a single `+ create` for `aws_instance.web[1]`. That gap-closing behaviour is the core of declarative infrastructure as code; the old script was imperative and repeated the same action on every run.
+Does `count = 3` mean "launch three instances" or "there should be three instances"? It declares a desired end state. Before computing the diff, the plan inside `terraform apply` refreshes every object recorded in state. The provider reports `web[1]` as gone, so Terraform drops it from the in-memory state, compares desired (three) with actual (two), and proposes a single create at `aws_instance.web[1]`. `web[0]` and `web[2]` already match the configuration, so they are left alone. Closing the gap instead of repeating an action is what makes declarative IaC idempotent.
 
 #### Distractor Analysis
-- **Why A is incorrect**: That is the imperative script's behaviour. `web[0]` and `web[2]` already satisfy the declared configuration, so Terraform leaves them alone.
-- **Why B is incorrect**: State is not trusted blindly. The default refresh during planning detects that the remote object is gone.
-- **Why D is incorrect**: Importing adopts an object that still exists. Here the object no longer exists, so Terraform plans to create it again.
+- **Why A is incorrect**: Planning does not trust the last snapshot. The default refresh detects that the remote object no longer exists.
+- **Why B is incorrect**: That is how an imperative script behaves. Terraform plans only the difference between the configuration and real infrastructure.
+- **Why D is incorrect**: Refresh handles the missing object automatically. `terraform state rm` would only stop tracking an object; it is not needed before Terraform can recreate one.
 </details>
 
 ---
 
-### Question 2: How Terraform orders resources (Objective 1a)
+### Question 2 (Objective 1a)
 
-An engineer migrating from an Ansible playbook, which runs tasks from top to bottom, splits a new configuration into `compute.tf`, `network.tf`, and `dns.tf` in one directory. `compute.tf` contains:
+**Which TWO statements describe how Terraform decides the order in which it creates resources? (Select TWO)**
 
-```hcl
-resource "aws_instance" "app" {
-  ami           = "ami-0c55b159cbfafe1f0"
-  instance_type = "t3.small"
-  subnet_id     = aws_subnet.app.id
-}
-```
+- **A.** A reference such as `subnet_id = aws_subnet.app.id` makes the instance wait for the subnet
+- **B.** Terraform reads `.tf` files in alphabetical order and creates blocks from top to bottom
+- **C.** Every resource that uses another resource's attribute also needs a `depends_on` argument
+- **D.** Resources with no dependency path between them can be created in parallel
+- **E.** Terraform starts every create at once and retries those whose inputs are still unknown
 
-`network.tf` declares `aws_subnet.app`, and `dns.tf` declares an `aws_route53_record` whose `records` argument uses `aws_instance.app.private_ip`. She worries that Terraform will create the instance first because `compute.tf` sorts before `network.tf`.
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Which statement correctly predicts the order in which Terraform creates these three resources?**
+**Correct Answers: A, D**
 
-- **A.** Subnet, then instance, then DNS record, because Terraform orders work by the references between resources
-- **B.** Instance, then subnet, then DNS record, because Terraform reads `.tf` files alphabetically and creates in that order
-- **C.** All three at once, because Terraform starts every create in parallel and retries any whose inputs are unknown
-- **D.** The order of the blocks after Terraform joins the files, so she should move the subnet block to the top of `compute.tf`
+#### Explanation
+Does a file name or block position mean anything to Terraform? No. Terraform loads every `.tf` file in a directory as one module and builds a dependency graph from the references inside expressions. A reference such as `aws_subnet.app.id` is an implicit dependency, so the instance waits until the subnet exists. Terraform then walks the graph, and nodes with no path between them run concurrently (up to the default `-parallelism=10`). You describe relationships, and Terraform derives the order.
+
+#### Distractor Analysis
+- **Why B is incorrect**: File names and block order have no effect. Only the dependency graph decides the order.
+- **Why C is incorrect**: References already create implicit dependencies. `depends_on` is only for hidden dependencies that Terraform cannot see in expressions.
+- **Why E is incorrect**: Terraform waits for upstream nodes to finish. It does not start everything and retry.
+</details>
+
+---
+
+### Question 3 (Objective 1b)
+
+Three environments must be built from the same reviewed network code, and each environment's state must live in a backend owned by that environment's account.
+
+**Which approach meets both requirements with the LEAST duplicated code?**
+
+- **A.** Call one versioned module from a small root configuration per environment, each with its own backend
+- **B.** Use one root configuration with three CLI workspaces and one `.tfvars` file per environment
+- **C.** Copy the production configuration into one folder per environment, then edit the values in each copy
+- **D.** Keep all three environments in one configuration and one state, and apply each with `-target`
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -70,28 +76,26 @@ resource "aws_instance" "app" {
 **Correct Answer: A**
 
 #### Explanation
-Does file or block position mean anything to Terraform? No. Terraform loads every `.tf` file in the directory as one module and builds a dependency graph from the references inside expressions. `subnet_id = aws_subnet.app.id` makes the instance depend on the subnet, and the record's reference to `aws_instance.app.private_ip` makes the record depend on the instance, so the walk is subnet, then instance, then record. Resources with no path between them run in parallel. This is the declarative model: you describe relationships, and Terraform derives the order.
+How can each account keep its own state while every environment uses the same reviewed code? A versioned module holds the network logic once. Each environment's small root configuration supplies only input values and its own backend settings, so each state lives in its own account's bucket and a pipeline for one environment never needs credentials for another's state. Differences between environments show up as different inputs or module versions instead of hand edits.
 
 #### Distractor Analysis
-- **Why B is incorrect**: File names have no effect on ordering. Only the dependency graph does.
-- **Why C is incorrect**: Parallelism applies only to graph nodes that have no dependency between them. Terraform waits for upstream nodes; it does not start everything and retry.
-- **Why D is incorrect**: Block position inside or across files is irrelevant, so moving the block changes nothing.
+- **Why B is incorrect**: CLI workspaces in one working directory share a single backend configuration, so their states sit side by side in the same backend. That fails the per-account state requirement.
+- **Why C is incorrect**: Copies triple the code to maintain, and they drift apart over time.
+- **Why D is incorrect**: One state holds all three environments, so a mistake in one can affect the others. `-target` is meant for exceptional recovery, not routine isolation.
 </details>
 
 ---
 
-### Question 3: Standardizing environments (Objective 1b)
+### Question 4 (Objective 1b)
 
-A company built its `dev`, `stage`, and `prod` networks by hand. An audit finds that the three Application Load Balancers use different TLS security policies and that `stage` lacks the WAF association that `prod` has. Each environment lives in its own AWS account, and each account has its own state bucket that only that environment's pipeline role can write.
+An auditor requires proof that each production apply ran exactly the changes that reviewers approved.
 
-Leadership wants every environment built from the same reviewed code, and a mistake in `dev` must never be able to touch `prod` state.
+**Which workflow provides that proof?**
 
-**Which IaC pattern meets both goals with the LEAST duplicated code?**
-
-- **A.** Copy the production configuration into `dev/` and `stage/` folders and edit the values in each copy before applying it
-- **B.** Keep all three environments in one root configuration and one state, and use `-target` to apply one environment at a time
-- **C.** Use one root configuration with three CLI workspaces and one `.tfvars` file per environment, all in a shared backend
-- **D.** Publish one versioned module and call it from a small root configuration per environment, each with its own backend
+- **A.** Review the configuration diff in a pull request, then run `terraform apply -auto-approve` after the merge
+- **B.** Run `terraform plan` during review, then run `terraform apply -refresh=false` after the merge
+- **C.** Archive the state file before and after each apply together with the Git commit
+- **D.** Save the plan with `terraform plan -out=tfplan`, review it, then run `terraform apply tfplan`
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -99,146 +103,24 @@ Leadership wants every environment built from the same reviewed code, and a mist
 **Correct Answer: D**
 
 #### Explanation
-How can each account keep its own state while consuming the same reviewed network definition? A versioned module holds the reviewed logic once, including the TLS policy and the WAF association. Each environment's small root configuration only supplies variables and points at its own account's state bucket, so the pipeline role for `dev` never has the credentials or backend settings to write `prod` state. Drift between environments becomes a visible difference in variables or module versions instead of an accident.
+Which artifact pins down what will run? A saved plan. `terraform apply tfplan` performs exactly the actions recorded in that file, without planning again. If another operation changed the state after the plan was created, Terraform rejects the file as stale instead of applying something different. The pull request records who approved, and the saved plan proves that only the approved diff ran.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Three full copies triple the code to maintain, and the copies drift apart, which is the failure the audit found.
-- **Why B is incorrect**: One state holds every environment, so a bad `dev` change runs with credentials that can reach `prod`. `-target` is meant for exceptional recovery, not routine isolation.
-- **Why C is incorrect**: CLI workspaces in one working directory share a single backend configuration. That cannot honour separate per-account state buckets and roles, so it fails the isolation goal.
+- **Why A is incorrect**: `terraform apply` without a plan file creates a new plan at apply time, which can differ from what reviewers saw. `-auto-approve` only skips the prompt.
+- **Why B is incorrect**: `-refresh=false` skips the refresh, but the apply still creates a new plan that nothing ties to the reviewed one.
+- **Why C is incorrect**: State snapshots record the results of a change. They contain neither the approved diff nor the approval.
 </details>
 
 ---
 
-### Question 4: Audit evidence for changes (Objective 1b)
+### Question 5 (Objective 1b)
 
-A payments company must show auditors three things for every production infrastructure change: the exact diff that was approved, who approved it, and a record tying the deployment to the exact Terraform plan reviewed. Today engineers change resources in the AWS console, and CloudTrail records the API calls.
+**Which statement describes how Terraform supports immutable infrastructure?**
 
-**Which workflow produces all three pieces of evidence with the LEAST manual effort?**
-
-- **A.** Annotate CloudTrail events with the ticket number after each engineer completes a console change
-- **B.** Approve the displayed CI plan in the PR and apply its corresponding saved plan file
-- **C.** Approve the configuration diff in Git and run a fresh automatic apply after the merge
-- **D.** Archive the state snapshots before and after each apply and retain the corresponding Git commit
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-#### Explanation
-Which artifact proves that what ran is exactly what was approved? A saved plan. With configuration in version control, the pull request records who approved. The CI job runs `terraform plan -out=tfplan` and attaches the human-readable plan to the PR, so reviewers see the exact diff. Passing that file to `terraform apply` executes only the actions it contains. If someone changed the state in the meantime, Terraform rejects the plan as stale instead of quietly applying something different. All three items come from the normal workflow with no manual bookkeeping.
-
-#### Distractor Analysis
-- **Why A is incorrect**: CloudTrail shows what happened after the fact. There is no diff approved before the change.
-- **Why C is incorrect**: `apply -auto-approve` creates a new plan at apply time, which can differ from what reviewers saw, so you cannot prove that only the approved diff ran.
-- **Why D is incorrect**: State snapshots show results after the change. They contain no approval record and no reviewed diff.
-</details>
-
----
-
-### Question 5: Replacing instead of patching (Objective 1b)
-
-An operations team patches 40 long-lived VMs over SSH every month. After two years no two servers have the same package versions, and rebuilding a failed node by hand takes a day. The team now bakes a versioned image with Packer and passes its ID to Terraform:
-
-```hcl
-resource "aws_instance" "api" {
-  count         = 40
-  ami           = var.api_ami_id
-  instance_type = "m7i.large"
-}
-```
-
-When the team changes `api_ami_id` to the new image, the plan shows that every `aws_instance.api` instance `must be replaced`. A senior engineer asks whether Terraform can patch the running servers instead.
-
-**Which statement best explains why replacement is the intended IaC behaviour here?**
-
-- **A.** Replacement resets instance drift detected during refresh, even if the configured image ID stays unchanged
-- **B.** Rebuilding from the selected image gives each replacement the same tested starting point
-- **C.** The image change can become an in-place update after a refresh-only apply records it
-- **D.** Switching from numeric indices to stable keys lets existing instances adopt the new image
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-#### Explanation
-Why does the plan say "must be replaced" here when a tag change would say "update in-place"? The provider marks `ami` as an argument that cannot change on an existing instance, so Terraform plans a replacement. That fits the immutable infrastructure pattern the team just adopted: instead of mutating servers, each one is recreated from a tested, versioned image, so rebuilding a node uses the same image as a deployment. Subsequent manual changes can still cause drift. Patching in place is exactly what produced the snowflake servers.
-
-#### Distractor Analysis
-- **Why A is incorrect**: The scenario identifies a changed AMI as the replacement trigger. A refresh reads remote attributes, and it does not enforce a uniform guest package set.
-- **Why C is incorrect**: Refresh-only mode syncs state with reality. It does not change the provider's rule that a new AMI requires a new instance.
-- **Why D is incorrect**: `count` versus `for_each` changes how instances are keyed, not whether an attribute can be updated in place.
-</details>
-
----
-
-### Question 6: Authorizing a plan across services (Objective 1c)
-
-A deployment job now manages an AWS S3 bucket and a GitHub repository through their respective providers. It uses an AWS role to read the bucket. Both plugins install successfully, but refreshing the private repository returns HTTP 401. The GitHub provider has no credentials, and the organization accepts GitHub App installation tokens with access to this repository.
-
-**Which change lets the same job plan both resources?**
-
-- **A.** Grant the AWS role read access to the repository ARN in IAM
-- **B.** Authenticate the Terraform CLI to the public provider registry
-- **C.** Add a dependency from the repository to the bucket in the configuration
-- **D.** Supply an authorized installation token to the GitHub provider during the run
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: D**
-
-#### Explanation
-Which service decides whether the repository can be read? GitHub checks the identity presented by its provider. The same Terraform run can use the AWS role for S3 and a repository-scoped installation token for GitHub.
-
-#### Distractor Analysis
-- **Why A is incorrect**: An AWS IAM policy grants permissions for AWS APIs. GitHub controls access to the private repository.
-- **Why B is incorrect**: Registry authentication governs package access. The plugins already installed successfully.
-- **Why C is incorrect**: An explicit dependency orders operations. It cannot authenticate a GitHub request.
-</details>
-
----
-
-### Question 7: What "multi-cloud" means in Terraform (Objective 1c)
-
-A CTO wants to avoid lock-in and asks for "one Terraform codebase that deploys our VM-based service to either AWS or Azure by flipping a variable." An engineer researches how Terraform supports multiple clouds before committing to a design.
-
-**Which statement accurately describes Terraform's multi-cloud model?**
-
-- **A.** You write provider-specific resources for each cloud, optionally behind modules with a shared interface, and run one workflow
-- **B.** You set a resource's `provider` meta-argument from `var.cloud`, so one `aws_instance` block becomes an Azure VM whenever needed
-- **C.** You declare both providers in `required_providers`, and Terraform maps each `aws_*` type to the matching `azurerm_*` type
-- **D.** You pass an AzureRM provider configuration to a module whose VM resource type is `aws_instance`
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-What stays the same across clouds, and what does not? The language, the init, plan, and apply workflow, state handling, and module patterns are identical. Resources are not: `aws_instance` and `azurerm_linux_virtual_machine` come from different providers with different arguments. The realistic design is a module per cloud that exposes the same inputs and outputs, with each root configuration choosing one. Terraform reduces lock-in in workflow and skills; it does not translate one cloud's resources into another's.
-
-#### Distractor Analysis
-- **Why B is incorrect**: The `provider` meta-argument takes a static reference such as `aws.west`, not an expression, and the selected provider must implement the resource type; AzureRM has no `aws_instance`.
-- **Why C is incorrect**: Terraform has no cross-provider type mapping. Declaring two providers only makes both available.
-- **Why D is incorrect**: The module requires the AWS provider for its AWS resource type. Passing AzureRM cannot satisfy that requirement.
-</details>
-
----
-
-### Question 8: One workflow across platforms and services (Objective 1c)
-
-A bank runs core systems on VMware vSphere in its own data centers and new digital services on Google Cloud. Onboarding a service takes five tickets: a vSphere VM, a Cloud SQL instance, a GitHub repository, a PagerDuty service, and a Datadog monitor, each created through a different web console.
-
-The platform team wants one reviewable change that provisions all five and shows the complete diff before anything is created.
-
-**Which approach meets this requirement?**
-
-- **A.** Use Terraform for the Google Cloud resources only, because providers cover public clouds but not on-premises platforms
-- **B.** Use Terraform for vSphere and Google Cloud, and a separate script for the SaaS tools, because those are not infrastructure
-- **C.** Write one configuration that uses the vSphere, Google, GitHub, PagerDuty, and Datadog providers, and review one plan
-- **D.** Write five configurations, one per platform, and apply them in sequence, because a configuration holds one provider
+- **A.** Every change, including a tag edit, destroys the resource and creates a new one
+- **B.** Terraform blocks changes made outside Terraform, such as edits in a cloud console
+- **C.** A change that cannot be made in place is made by replacing the resource with a new one
+- **D.** Servers are kept consistent by re-running configuration scripts on them over SSH
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -246,36 +128,107 @@ The platform team wants one reviewable change that provisions all five and shows
 **Correct Answer: C**
 
 #### Explanation
-What makes Terraform service-agnostic? Any system with an API can have a provider: on-premises platforms such as vSphere (hybrid cloud), public clouds, and SaaS tools such as GitHub, PagerDuty, and Datadog. Putting all five in one configuration gives one `terraform plan` that shows every planned change, one approval, and one apply, with cross-service references (for example the Datadog monitor tagged with the Cloud SQL instance name) wired automatically.
+What happens when you change an argument that the remote API cannot update, such as the `ami` of an `aws_instance`? The provider marks that argument as forcing replacement, and the plan shows `must be replaced`. Terraform builds a new instance from the new definition, such as a freshly baked image, instead of patching the running server. Every replacement starts from the same tested image, which prevents "snowflake" servers that drift apart over time.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Providers exist for on-premises platforms such as vSphere, so the premise is false and three of the five items would stay manual.
-- **Why B is incorrect**: SaaS settings are managed through providers like any other API, and a separate script breaks the single reviewable diff.
-- **Why D is incorrect**: A configuration can use many providers. Five sequential applies produce five diffs, not one.
+- **Why A is incorrect**: It overstates the behaviour. When the API supports an in-place change, such as editing tags, the plan shows `update in-place`.
+- **Why B is incorrect**: Terraform cannot prevent out-of-band changes. It detects them as drift during the next plan.
+- **Why D is incorrect**: Patching running servers in place is mutable infrastructure, which is the practice that produces snowflake servers.
 </details>
 
 ---
 
-### Question 9: An unchanged branch after a partial rollout (Objective 1a)
+### Question 6 (Objective 1c)
 
-An apply created two of three independent objects before the provider returned a quota error. The two successes were recorded in state and still exist. The quota is now available. What should a fresh normal plan of the unchanged branch propose?
+A configuration uses the AWS and GitHub providers. During `terraform plan`, the AWS resources refresh successfully, but reading a private GitHub repository returns HTTP 401.
 
-- **A.** Create the missing object using the same configuration
-- **B.** Replace the two recorded objects before completing the rollout
-- **C.** Reapply the creation steps for all three objects in order
-- **D.** Wait for a configuration edit before proposing any operations
+**What fixes the error?**
 
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
+- **A.** Run `terraform login` to authenticate the Terraform CLI
+- **B.** Configure credentials for the GitHub provider, such as a `GITHUB_TOKEN`
+- **C.** Grant the AWS role read access to the repository in IAM
+- **D.** Run `terraform init -upgrade` to reinstall the GitHub provider
 
-**Correct Answer: A**
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
 
 #### Explanation
-What does the configuration describe? It specifies the desired objects. Comparing that declaration with refreshed state leaves one create.
+Which system decides whether the repository can be read? GitHub does, based on the credentials that the GitHub provider presents. Each provider in a configuration authenticates to its own API independently, so one run can use an AWS role for AWS resources and a GitHub token (the `token` argument or the `GITHUB_TOKEN` environment variable) for GitHub resources.
 
 #### Distractor Analysis
-- **Why B is incorrect**: The two recorded objects already satisfy the declaration.
-- **Why C is incorrect**: Terraform determines operations from current differences.
-- **Why D is incorrect**: A difference in infrastructure can produce a plan even when the source revision is unchanged.
+- **Why A is incorrect**: `terraform login` obtains an API token for HCP Terraform or Terraform Enterprise. It does not give credentials to providers.
+- **Why C is incorrect**: IAM grants permissions for AWS APIs only. GitHub controls access to the repository.
+- **Why D is incorrect**: The provider is already installed and working. HTTP 401 is an authentication error returned by the GitHub API, not a plugin problem.
+</details>
+
+---
+
+### Question 7 (Objective 1c)
+
+**Which TWO statements describe Terraform's multi-cloud support? (Select TWO)**
+
+- **A.** Terraform translates `aws_*` resource types into matching `azurerm_*` types when you change providers
+- **B.** The same language and `init`, `plan`, `apply` workflow manage resources from many providers
+- **C.** A resource's `provider` meta-argument can be set from a variable to switch clouds at plan time
+- **D.** A configuration can declare only one provider in its `required_providers` block
+- **E.** Each cloud's resources are written with that provider's own resource types and arguments
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answers: B, E**
+
+#### Explanation
+What stays the same across clouds, and what doesn't? The language, the workflow, state handling, and module patterns are identical for every provider. The resources are not: `aws_instance` and `azurerm_linux_virtual_machine` come from different providers with different arguments. A portable design uses a module per cloud with the same inputs and outputs. Terraform reduces lock-in in workflow and skills; it does not translate one cloud's resources into another's.
+
+#### Distractor Analysis
+- **Why A is incorrect**: Terraform has no cross-provider type mapping.
+- **Why C is incorrect**: The `provider` meta-argument takes a static reference such as `aws.west`, not an expression, and the selected provider must implement that resource type.
+- **Why D is incorrect**: `required_providers` can list any number of providers, and one configuration can use all of them.
+</details>
+
+---
+
+### Question 8 (Objective 1c)
+
+**True or False:** One Terraform configuration can manage a VMware vSphere VM, a Google Cloud SQL instance, and a PagerDuty service, and show all three changes in a single plan.
+
+- **A.** True
+- **B.** False
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A (True)**
+
+#### Explanation
+What makes Terraform service-agnostic? Any platform with an API can have a provider: on-premises platforms such as vSphere (hybrid cloud), public clouds such as Google Cloud, and SaaS tools such as PagerDuty. One configuration can use all three providers, so one `terraform plan` shows every change and one apply makes them, with cross-service references wired automatically.
+
+#### Distractor Analysis
+- **Why B (False) is incorrect**: A configuration is not limited to one provider, and providers are not limited to public clouds. On-premises and SaaS platforms are managed the same way.
+</details>
+
+---
+
+### Question 9 (Objective 1a)
+
+**True or False:** If `terraform apply` fails after creating some of the planned resources, Terraform rolls back the resources it created during that run.
+
+- **A.** True
+- **B.** False
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B (False)**
+
+#### Explanation
+What does Terraform record after a partial failure? Each object it created successfully is written to state and keeps running. Nothing is rolled back. After you fix the cause, such as a quota limit, the next plan compares the configuration with the refreshed state and proposes only the resources that are still missing.
+
+#### Distractor Analysis
+- **Why A (True) is incorrect**: Terraform has no transactional rollback. Resources created before the error remain in your infrastructure and in state.
 </details>
 
 ---

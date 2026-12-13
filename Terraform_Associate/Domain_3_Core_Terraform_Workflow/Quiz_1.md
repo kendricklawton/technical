@@ -2,22 +2,154 @@
 
 **Exam:** HashiCorp Certified: Terraform Associate (004)
 **Domain weight:** n/a (HashiCorp publishes no domain weights)
-**Format:** 21 scenario questions · answers hidden · full distractor analysis
+**Format:** 21 exam-style questions (13 multiple choice · 4 multiple answer · 4 true/false) · about 1 minute each · answers hidden · full distractor analysis
 
 ---
 
-### Question 1: Designing the pipeline (Objective 3a)
+### Question 1 (Objective 3a)
 
-A team is building a CI/CD pipeline for its Terraform repository. Each pipeline starts on a fresh runner with no `.terraform` directory and uses that working directory throughout, and the root configuration uses an S3 backend that the runner's role can reach. The pipeline must stop early on style or configuration errors, show reviewers the exact changes, and, after a human approval, apply exactly the reviewed changes and nothing else.
+A CI pipeline starts on a fresh runner, and the configuration uses an S3 backend. The pipeline must fail fast on style or configuration errors and apply exactly the plan that reviewers approved. Commands omit the `terraform` prefix.
 
-Commands are shown without the `terraform` prefix.
+**Which job order meets these requirements?**
 
-**Which job sequence satisfies every requirement?**
-
-- **A.** `validate` → `init` → `fmt -check` → `plan -out=tfplan` → approval → `apply tfplan`
-- **B.** `fmt -check` → `init` → `validate` → `plan` → approval → `apply -auto-approve`
-- **C.** `fmt -check` → `init` → `validate` → `plan -out=tfplan` → approval → `apply tfplan`
+- **A.** `fmt -check` → `init` → `validate` → `plan -out=tfplan` → approval → `apply tfplan`
+- **B.** `validate` → `init` → `fmt -check` → `plan -out=tfplan` → approval → `apply tfplan`
+- **C.** `fmt -check` → `init` → `validate` → `plan` → approval → `apply -auto-approve`
 - **D.** `fmt -check` → `init -backend=false` → `validate` → `plan -out=tfplan` → approval → `apply tfplan`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+What does each step need from the one before it? `fmt -check` reads files only, so it can run first without initialization. `validate` needs installed providers and modules, so it must follow `init`. `plan -out=tfplan` reads state through the backend and saves the exact proposed actions for review. `apply tfplan` performs only those actions without prompting, and it refuses to run if the state changed after the plan was saved. This is Write, Plan, Apply, with the review in the middle.
+
+#### Distractor Analysis
+- **Why B is incorrect**: On a fresh runner `validate` fails before `init`, because no providers are installed yet.
+- **Why C is incorrect**: `apply -auto-approve` without a plan file creates a new plan at apply time, which can differ from the reviewed one.
+- **Why D is incorrect**: `init -backend=false` is fine for `validate`, but `plan` must read state, so it stops with "Backend initialization required".
+</details>
+
+---
+
+### Question 2 (Objective 3b)
+
+A working directory has a partial `backend "s3" {}` block and calls one registry module. The lock file records `hashicorp/aws` 6.14.0, although 6.22.0 also satisfies the version constraint.
+
+**Which TWO actions does `terraform init -backend-config=prod.s3.tfbackend` perform? (Select TWO)**
+
+- **A.** Refreshes every resource in state so the first plan starts from current data
+- **B.** Creates the S3 bucket named in `prod.s3.tfbackend` if it does not exist yet
+- **C.** Downloads the registry module into the `.terraform/modules` directory
+- **D.** Prompts for every input variable that has no default and no supplied value
+- **E.** Installs `hashicorp/aws` 6.14.0, the version recorded in the lock file
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answers: C, E**
+
+#### Explanation
+What is `init` responsible for? Preparing the working directory. It configures the backend by merging the partial block with `prod.s3.tfbackend`, installs child modules into `.terraform/modules`, and installs providers. An existing lock file entry wins, so Terraform installs the recorded 6.14.0 and selects a newer version only with `-upgrade`. `init` is safe to run repeatedly and never changes infrastructure.
+
+#### Distractor Analysis
+- **Why A is incorrect**: Refreshing happens during `plan` and `apply`, not during `init`.
+- **Why B is incorrect**: A backend's storage must already exist. Terraform does not create the state bucket.
+- **Why D is incorrect**: `init` does not evaluate input variables. `plan` or `apply` asks for missing values later.
+</details>
+
+---
+
+### Question 3 (Objective 3b)
+
+The lock file records `hashicorp/aws` 6.14.0, and the version constraint also allows 6.22.0. An engineer adds `hashicorp/random` to `required_providers`, and `terraform plan` fails with `Inconsistent dependency lock file`.
+
+**Which command installs `hashicorp/random` without changing the AWS provider version?**
+
+- **A.** `terraform init -upgrade`
+- **B.** `terraform providers lock`
+- **C.** `terraform get`
+- **D.** `terraform init`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+Does a plain `terraform init` ignore new providers? No. It installs every required provider that has no selection yet, records the new selection in `.terraform.lock.hcl`, and reuses every existing selection ("Reusing previous version of hashicorp/aws from the dependency lock file"). Only `-upgrade` reselects providers that are already locked. Commit the lock file afterwards; its diff adds only `hashicorp/random`.
+
+#### Distractor Analysis
+- **Why A is incorrect**: It fixes the error, but `-upgrade` also moves `hashicorp/aws` to 6.22.0, the newest version the constraint allows.
+- **Why B is incorrect**: `terraform providers lock` updates the lock file but installs nothing, so the next plan still fails because the provider is not installed.
+- **Why C is incorrect**: `terraform get` installs modules only, never providers.
+</details>
+
+---
+
+### Question 4 (Objective 3c)
+
+**Which problem does `terraform validate` report?**
+
+- **A.** A required input variable has no value supplied anywhere
+- **B.** An output references `aws_lb.public.dns_nam`, which `aws_lb` does not export
+- **C.** `instance_type = "t3.mircro"`, which the EC2 API rejects at create time
+- **D.** The deployment role lacks `s3:PutBucketPolicy`, so the apply fails with `AccessDenied`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+What can `validate` check without variable values, state, or credentials? Syntax and internal consistency: block structure, argument names, types, and references, checked against the installed provider schemas. An attribute that the `aws_lb` schema does not define fails with `Unsupported attribute`. Anything that depends on real values or a real API is outside its reach.
+
+#### Distractor Analysis
+- **Why A is incorrect**: `validate` does not need variable values. A missing value is reported by `plan`.
+- **Why C is incorrect**: The value is a valid string. Only the EC2 API knows that the instance type does not exist.
+- **Why D is incorrect**: AWS checks permissions during apply. `validate` makes no remote calls.
+</details>
+
+---
+
+### Question 5 (Objective 3c)
+
+A module's CI runner has no cloud credentials and cannot reach the S3 backend declared in the configuration.
+
+**Which commands check that the configuration is valid?**
+
+- **A.** `terraform init -backend=false`, then `terraform validate`
+- **B.** `terraform validate` alone, without running `init`
+- **C.** `terraform init`, then `terraform validate`
+- **D.** `terraform init -backend=false`, then `terraform plan -refresh=false`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Which parts of `init` does validation depend on? Provider schemas and module sources, but not the backend. `terraform init -backend=false` installs providers and modules and skips backend configuration, so `terraform validate` can check every block and reference without touching the S3 bucket. This is the documented pattern for validating reusable modules in CI.
+
+#### Distractor Analysis
+- **Why B is incorrect**: `validate` needs installed providers to check resource schemas, so it fails on a fresh runner.
+- **Why C is incorrect**: A plain `init` always initializes the configured backend and fails without access to it.
+- **Why D is incorrect**: `plan` must read state through the backend, and it needs provider credentials.
+</details>
+
+---
+
+### Question 6 (Objective 3d)
+
+A configuration has never been applied. `aws_lb_listener.https` references `aws_lb.api`, `aws_lb_target_group.api`, and `aws_acm_certificate.api`. `aws_route53_record.api` also references `aws_lb.api`.
+
+**Which resources does `terraform plan -target=aws_lb_listener.https` include?**
+
+- **A.** Only the listener
+- **B.** All five resources in the configuration
+- **C.** The listener, the load balancer, the target group, and the certificate
+- **D.** The listener, the load balancer, and the Route 53 record
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -25,27 +157,205 @@ Commands are shown without the `terraform` prefix.
 **Correct Answer: C**
 
 #### Explanation
-What does each step need from the one before it? `fmt -check` reads files only, so it can run first with no initialization. `validate` needs an initialized working directory (installed providers and modules), so it must follow `init`. `plan -out=tfplan` needs the backend to read state and saves the exact proposed actions, which reviewers approve. `apply tfplan` executes only those actions without prompting, and refuses to run if the state changed after the plan was saved. That is Write, then Plan, then Apply, with review in the middle.
+Can Terraform create a listener without its load balancer? No, so targeting must include everything the target depends on. Terraform selects the given address and extends the selection to its direct and indirect dependencies: the load balancer, target group, and certificate. The Route 53 record depends on the load balancer but not on the listener, so it is left out. Because this leaves the configuration partly applied, `-target` is meant for exceptional situations such as recovering from mistakes.
 
 #### Distractor Analysis
-- **Why A is incorrect**: On a fresh runner `validate` fails before `init`, because no providers are installed yet.
-- **Why B is incorrect**: `apply -auto-approve` creates a new plan at apply time, which can differ from the plan that was reviewed.
-- **Why D is incorrect**: `init -backend=false` is fine for `validate`, but `plan` then stops with "Backend initialization required" because it must read state.
+- **Why A is incorrect**: A listener cannot exist without its dependencies, so Terraform includes them automatically.
+- **Why B is incorrect**: `-target` narrows the plan to the target and its dependencies.
+- **Why D is incorrect**: Targeting follows the target's dependencies, not other resources that share an upstream object.
 </details>
 
 ---
 
-### Question 2: What `terraform init` does (Objective 3b)
+### Question 7 (Objective 3d)
 
-A new engineer clones a repository and runs `terraform init -backend-config=prod.s3.tfbackend`. The configuration has a partial `backend "s3" {}` block, one registry module (`terraform-aws-modules/vpc/aws` with `version = "~> 6.0"`), and two providers. The committed `.terraform.lock.hcl` records `hashicorp/aws` 6.14.0, although 6.22.0 also satisfies the constraint.
+`aws_instance.worker` uses `count = 4`. The instance at index 2 has a corrupted disk, but the configuration has not changed.
 
-**Which TWO actions does this `terraform init` perform? (Select TWO)**
+**Which TWO approaches make Terraform rebuild only that instance without leaving an unmanaged instance behind? (Select TWO)**
 
-- **A.** Refreshes every resource in state against AWS so that the first plan starts from current data
-- **B.** Downloads the VPC module's source into `.terraform/modules` and records it in `modules.json`
-- **C.** Creates the S3 bucket named in `prod.s3.tfbackend` when that bucket does not exist yet
-- **D.** Prompts for each input variable that has no default and no value in any `.tfvars` file
-- **E.** Installs `hashicorp/aws` 6.14.0 from the lock file even though 6.22.0 also matches the constraint
+- **A.** `terraform apply -replace='aws_instance.worker[2]'`
+- **B.** `terraform apply -target='aws_instance.worker[2]'`
+- **C.** `terraform state rm 'aws_instance.worker[2]'`, then `terraform apply`
+- **D.** `terraform taint 'aws_instance.worker[2]'`, then `terraform apply`
+- **E.** `terraform apply -refresh-only`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answers: A, D**
+
+#### Explanation
+How do you force a replacement when the configuration has not changed? `-replace=ADDRESS` plans a destroy and a create for that one instance, and the plan shows both for review. `terraform taint` still works in Terraform 1.12. It marks the instance in state, and the next apply replaces it. It is deprecated in favour of `-replace` because it changes state before anyone has seen a plan.
+
+#### Distractor Analysis
+- **Why B is incorrect**: Nothing in the configuration changed, so a targeted plan for that instance shows no changes.
+- **Why C is incorrect**: `terraform state rm` makes Terraform forget the instance, which keeps running unmanaged while the apply creates a new one.
+- **Why E is incorrect**: Refresh-only mode updates state to match remote objects. It never creates or replaces anything.
+</details>
+
+---
+
+### Question 8 (Objective 3d)
+
+At 09:00 a pipeline ran `terraform plan -out=tfplan`. At 10:30 a colleague applied an unrelated hotfix against the same state. At 11:00 the pipeline runs `terraform apply tfplan`.
+
+**What happens at 11:00?**
+
+- **A.** Terraform re-plans against the new state and applies the result
+- **B.** Terraform applies the saved plan and reverts the hotfix
+- **C.** Terraform merges the hotfix into the plan and prompts for approval
+- **D.** Terraform rejects the plan as stale, so a new plan is required
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+What does a saved plan promise? That exactly the reviewed actions run against exactly the state they were computed from. The 10:30 apply wrote a new state snapshot, so the plan's assumptions no longer hold. Terraform stops with "Saved plan is stale", and the pipeline must create a new plan and get it reviewed.
+
+#### Distractor Analysis
+- **Why A is incorrect**: Applying a saved plan never re-plans. That safety property is the reason to save plans.
+- **Why B is incorrect**: Terraform does not apply a plan against state it was not computed from.
+- **Why C is incorrect**: There is no merge step. A plan file cannot change once it is written.
+</details>
+
+---
+
+### Question 9 (Objective 3d)
+
+One `apply` creates a Route 53 zone and 60 records that each reference only the zone. The Route 53 API returns `Throttling: Rate exceeded`, and the configuration cannot be changed.
+
+**Which command reduces the number of concurrent API calls?**
+
+- **A.** `terraform apply -parallelism=3`
+- **B.** `terraform apply -refresh=false`
+- **C.** `terraform apply -lock=false`
+- **D.** `terraform apply -target=aws_route53_zone.main`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A**
+
+#### Explanation
+Why do 60 records hit the API at once? Terraform walks the dependency graph in parallel. As soon as the zone exists, every record is eligible, and by default up to 10 operations run at once. `-parallelism=3` lowers that limit for the run without touching the configuration, trading speed for fewer simultaneous requests.
+
+#### Distractor Analysis
+- **Why B is incorrect**: `-refresh=false` skips reading existing objects. It does not change how many creates run at once.
+- **Why C is incorrect**: `-lock=false` disables state locking, which coordinates separate Terraform runs, not API calls within one run. It is also unsafe.
+- **Why D is incorrect**: Targeting the zone plans only the zone, so the records are not created at all.
+</details>
+
+---
+
+### Question 10 (Objective 3e)
+
+`terraform apply` is creating five instances with `for_each`. Three are created, and then the API returns `InstanceLimitExceeded` for the other two. The quota is raised an hour later.
+
+**What does the next `terraform apply` propose?**
+
+- **A.** Create all five instances, because the failed run was rolled back
+- **B.** Create only the two missing instances
+- **C.** Replace the three created instances, because the run failed
+- **D.** Import the three created instances, because they are not in state
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+Is an apply a transaction? No. Terraform updates state as each object is created and saves that state even when the run ends with an error. The three instances are therefore in state, and the two failed ones were never created. The next plan compares the configuration (five instances) with state (three) and proposes two creates.
+
+#### Distractor Analysis
+- **Why A is incorrect**: Terraform does not undo completed operations when another operation fails.
+- **Why C is incorrect**: An object is marked tainted only when its own creation partly fails, for example when a provisioner errors. A sibling's failure does not taint it.
+- **Why D is incorrect**: A failed apply still saves the successful changes, so there is nothing to import.
+</details>
+
+---
+
+### Question 11 (Objective 3f)
+
+**True or False:** When one resource has `prevent_destroy = true`, `terraform destroy` deletes all the other resources and leaves the protected one in place.
+
+- **A.** True
+- **B.** False
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B (False)**
+
+#### Explanation
+Can Terraform apply a destroy plan that violates a lifecycle rule? No. `prevent_destroy` turns any plan that would destroy that resource into a planning error. The plan fails as a whole, so nothing is destroyed, not even independent resources, and `-auto-approve` does not change that. To tear the environment down, you must first remove the setting.
+
+#### Distractor Analysis
+- **Why A (True) is incorrect**: Terraform does not skip the protected resource and continue. The error stops the entire destroy plan.
+</details>
+
+---
+
+### Question 12 (Objective 3g)
+
+**True or False:** By default, `terraform fmt -check` also checks the `.tf` files in subdirectories such as `modules/network/`.
+
+- **A.** True
+- **B.** False
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B (False)**
+
+#### Explanation
+Which directories does `terraform fmt` examine? Only the current directory, unless you add `-recursive`. `terraform fmt -check -recursive` scans subdirectories too, lists every file that needs formatting without rewriting it, and exits with status 3 when any file needs changes. This is the usual CI gate.
+
+#### Distractor Analysis
+- **Why A (True) is incorrect**: Without `-recursive`, files under `modules/` are never examined, so the check can pass while they are badly formatted.
+</details>
+
+---
+
+### Question 13 (Objective 3a)
+
+While writing new resources, an engineer wants to see after each edit whether Terraform would create, update, or replace anything, without changing infrastructure.
+
+**Which command provides that feedback?**
+
+- **A.** `terraform validate`
+- **B.** `terraform show`
+- **C.** `terraform graph`
+- **D.** `terraform plan`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: D**
+
+#### Explanation
+Which command compares the edited configuration with real infrastructure? `terraform plan`. It refreshes the tracked objects, compares them with the configuration, and lists each proposed action (create, update in place, replace, destroy) without changing anything. Running it after each edit is the feedback loop of the Write stage.
+
+#### Distractor Analysis
+- **Why A is incorrect**: `validate` checks syntax and internal consistency, but it computes no resource actions.
+- **Why B is incorrect**: Without a plan file, `terraform show` prints the current state, not the effect of your edits.
+- **Why C is incorrect**: `terraform graph` outputs the dependency graph in DOT format. It does not show proposed changes.
+</details>
+
+---
+
+### Question 14 (Objective 3e)
+
+In an initialized working directory, an engineer runs `terraform apply` with no plan file and no options, then approves the plan.
+
+**Which TWO things does Terraform do? (Select TWO)**
+
+- **A.** Upgrades providers to the newest allowed versions before planning
+- **B.** Creates a new plan, displays it, and waits for the engineer to type `yes`
+- **C.** Skips refreshing, because `apply` trusts the state from the last run
+- **D.** Rewrites the configuration files in canonical format before planning
+- **E.** Records the results, including new resource IDs and root outputs, in state
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -53,367 +363,52 @@ A new engineer clones a repository and runs `terraform init -backend-config=prod
 **Correct Answers: B, E**
 
 #### Explanation
-What is `init` responsible for? Preparing the working directory: it configures the backend (merging the partial block with `prod.s3.tfbackend`), installs child modules into `.terraform/modules`, and installs providers. For providers, an existing lock file entry wins, so Terraform reinstalls the recorded 6.14.0 and only selects a newer version with `-upgrade`. `init` is safe to run repeatedly and never changes infrastructure.
-
-#### Distractor Analysis
-- **Why A is incorrect**: Refreshing happens during `plan` and `apply` (or a refresh-only run), not during `init`.
-- **Why C is incorrect**: Backends use storage that must already exist. Terraform does not create the state bucket for you.
-- **Why D is incorrect**: `init` does not evaluate input variables. Missing values are requested later by `plan` or `apply`.
-</details>
-
----
-
-### Question 3: Adding a provider without upgrading others (Objective 3b)
-
-A configuration's lock file records `hashicorp/aws` 6.14.0, and its constraints also allow the available 6.22.0 release. An engineer adds `hashicorp/random` to `required_providers` and writes a `random_id` resource. `terraform plan` stops with:
-
-```text
-Error: Inconsistent dependency lock file
-
-The following dependency selections recorded in the lock file are
-inconsistent with the current configuration:
-  - provider registry.terraform.io/hashicorp/random: required by this configuration but no version is selected
-
-To update the locked dependency selections to match a changed configuration,
-run:
-  terraform init -upgrade
-```
-
-The team's policy is that provider upgrades happen only in dedicated pull requests.
-
-**Which command resolves the error without changing the AWS provider version?**
-
-- **A.** `terraform init`, which installs `hashicorp/random`, adds it to the lock file, and reuses the locked AWS 6.14.0
-- **B.** `terraform init -upgrade`, as the error text suggests, so every provider is reselected along with the new one
-- **C.** `terraform providers lock`, which records `hashicorp/random` in the lock file so that the plan can continue
-- **D.** `terraform get`, which downloads newly referenced dependencies into `.terraform` without touching the lock file
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-Does a plain `terraform init` ignore new providers? No. It installs anything the configuration requires that has no selection yet, records the new choice in `.terraform.lock.hcl`, and reuses every existing selection ("Reusing previous version of hashicorp/aws from the dependency lock file"). Only `-upgrade` reselects the providers that are already locked. After the command, commit the lock file change, which now adds `hashicorp/random` only.
-
-#### Distractor Analysis
-- **Why B is incorrect**: It would fix the error, but `-upgrade` also moves `hashicorp/aws` to the newest version allowed by the constraint, which breaks the team's policy.
-- **Why C is incorrect**: `providers lock` updates the lock file without installing anything, so the next `plan` fails with "Required plugins are not installed".
-- **Why D is incorrect**: `terraform get` installs modules only. It never installs providers.
-</details>
-
----
-
-### Question 4: What `validate` can catch (Objective 3c)
-
-A module's pull-request job runs `terraform init -backend=false` and then `terraform validate`. After a failed staging apply, reviewers evaluate four candidate defects.
-
-**Which defect would `terraform validate` have reported?**
-
-- **A.** `var.instance_type` has no default, and no value for it is supplied anywhere in the CI job's environment
-- **B.** `instance_type = "t3.mircro"`, a typo that the EC2 API rejects only when the instance is actually created
-- **C.** The deployment role lacks `s3:PutBucketPolicy`, so creating the bucket policy fails with `AccessDenied`
-- **D.** An output references `aws_lb.public.dns_nam`, an attribute name that the `aws_lb` resource type does not export
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: D**
-
-#### Explanation
-What can `validate` see without variables, state, or credentials? Syntax and internal consistency: block structure, argument names, types, and references, all checked against the installed provider schemas. An attribute that the `aws_lb` schema does not define fails with `Unsupported attribute`. Anything that depends on real values or real APIs is outside its reach.
-
-#### Distractor Analysis
-- **Why A is incorrect**: `validate` runs regardless of variable values, so a missing value is reported only when `plan` needs it.
-- **Why B is incorrect**: The value is a well-formed string. Only the EC2 API knows that the instance type does not exist.
-- **Why C is incorrect**: Permissions are checked by AWS during apply. `validate` makes no remote calls.
-</details>
-
----
-
-### Question 5: Validating without state access (Objective 3c)
-
-An open-source module's pull-request pipeline must confirm that the configuration is syntactically valid and internally consistent. The runner has no cloud credentials and no access to the maintainers' S3 state bucket, and the root example configuration contains a `backend "s3"` block.
-
-**Which command sequence validates the configuration without needing the backend?**
-
-- **A.** `terraform init` and then `terraform validate`, because `init` skips the backend when no credentials are present
-- **B.** `terraform init -backend=false` and then `terraform validate`, which installs providers and modules only
-- **C.** `terraform validate` on its own, because validation only parses files and needs no providers or modules
-- **D.** `terraform init -backend=false` and then `terraform plan -refresh=false`, which skips every remote call
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-#### Explanation
-Which parts of `init` does validation depend on? Provider schemas and module sources, but not the backend. `terraform init -backend=false` installs providers and modules and skips backend configuration, so `terraform validate` can check every block and reference without touching the S3 bucket. This is the documented pattern for validating reusable modules in CI.
-
-#### Distractor Analysis
-- **Why A is incorrect**: A plain `init` always initializes the configured backend and fails without access to the bucket.
-- **Why C is incorrect**: `validate` needs installed providers to check resource schemas, so on a fresh runner it fails with "Missing required provider".
-- **Why D is incorrect**: `plan` must read state through the backend, so it stops with "Backend initialization required"; it would also need credentials to configure the provider.
-</details>
-
----
-
-### Question 6: What `-target` pulls in (Objective 3d)
-
-A configuration that has never been applied contains `aws_acm_certificate.api`, `aws_lb.api`, `aws_lb_target_group.api`, and `aws_lb_listener.https`. The listener references the load balancer, target group, and certificate ARNs. It also contains `aws_route53_record.api`, which references `aws_lb.api.dns_name`, and `aws_cloudwatch_metric_alarm.lb_5xx`, which references `aws_lb.api.arn_suffix`.
-
-These are the only resources in the configuration. To work around a provider issue, an engineer runs `terraform plan -target=aws_lb_listener.https`.
-
-**Which resources appear in the plan?**
-
-- **A.** The listener plus the load balancer, target group, and certificate that the listener references
-- **B.** Only the listener, because `-target` restricts the plan to exactly the address that was given
-- **C.** The listener plus the Route 53 record and the alarm, because they share the same load balancer
-- **D.** Every resource in the configuration, because `-target` only changes the order of the operations
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-Can Terraform create a listener without its load balancer? No, so targeting must include what the target depends on. Terraform selects the given address and then extends the selection to everything it depends on, directly or indirectly: the load balancer, target group, and certificate. Objects that merely depend on the same load balancer, such as the record and the alarm, are left out. Because this leaves the configuration partially applied, `-target` is meant for exceptional situations such as recovering from mistakes.
-
-#### Distractor Analysis
-- **Why B is incorrect**: A listener cannot exist without its dependencies, so Terraform automatically includes them.
-- **Why C is incorrect**: Targeting follows dependencies of the target, not sibling resources that share an upstream object.
-- **Why D is incorrect**: `-target` narrows the plan. It does not merely reorder it.
-</details>
-
----
-
-### Question 7: Rebuilding one damaged instance (Objective 3d)
-
-A worker fleet is defined as `aws_instance.worker` with `count = 4`. The instance at index 2 has a corrupted root volume, but the configuration is correct and the other three workers are healthy. The team wants Terraform to rebuild only that instance as part of a reviewed plan.
-
-**Which command does this without leaving an unmanaged instance behind?**
-
-- **A.** `terraform apply -target='aws_instance.worker[2]'`, which focuses the run on the damaged instance
-- **B.** `terraform state rm 'aws_instance.worker[2]'`, then `terraform apply` to create a fresh worker
-- **C.** `terraform apply -replace='aws_instance.worker[2]'`, which plans a replacement of that instance only
-- **D.** `terraform apply -refresh-only`, which detects the damaged volume and plans to rebuild that instance
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-#### Explanation
-How do you replace something when the configuration has not changed? `-replace=ADDRESS` tells Terraform to plan a replace action for that instance even though it would otherwise need no change, and the plan shows exactly one destroy and one create for review. It replaces the deprecated `terraform taint` workflow, and you can repeat the flag to replace several instances.
-
-#### Distractor Analysis
-- **Why A is incorrect**: Nothing in the configuration changed, so a targeted plan for that instance reports no changes.
-- **Why B is incorrect**: `state rm` only makes Terraform forget the instance. The damaged VM keeps running unmanaged while `apply` creates a new one.
-- **Why D is incorrect**: Refresh-only mode only updates state to match remote objects. It never plans to create or replace infrastructure, and a corrupt disk is not a visible attribute.
-</details>
-
----
-
-### Question 8: Applying a plan that has aged (Objective 3d)
-
-At 09:00 a pipeline ran `terraform plan -out=tfplan` for a change to `aws_autoscaling_group.web` and attached the plan to the change ticket. At 10:30 a colleague applied an unrelated hotfix from another branch against the same state. At 11:00, after approval, the pipeline runs `terraform apply tfplan`.
-
-**What happens at 11:00?**
-
-- **A.** Terraform re-plans against the new state automatically and applies the result without a prompt
-- **B.** Terraform applies the 09:00 plan exactly as saved and then reverts the hotfix to match that plan
-- **C.** Terraform merges the hotfix into the saved plan and asks for confirmation before applying both
-- **D.** Terraform refuses with "Saved plan is stale", so the pipeline must create and review a new plan
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: D**
-
-#### Explanation
-What does a saved plan promise? That exactly the reviewed actions run against exactly the state they were computed from. Because the 10:30 apply wrote a new state snapshot, the plan's assumptions no longer hold, so Terraform stops with "Saved plan is stale" and explains that the state changed after the plan was created. The pipeline has to plan again and get the new plan reviewed.
-
-#### Distractor Analysis
-- **Why A is incorrect**: Applying a saved plan never re-plans. That safety property is the reason to save plans.
-- **Why B is incorrect**: Terraform does not apply a plan against state it was not computed from.
-- **Why C is incorrect**: There is no merge step. A plan file is fixed once written.
-</details>
-
----
-
-### Question 9: Too many API calls at once (Objective 3d)
-
-A configuration creates one `aws_route53_zone` and 60 `aws_route53_record` resources. Each record references the zone and nothing else. All records must be applied in one run. Applies fail intermittently with `Throttling: Rate exceeded` from the Route 53 API, and the team cannot change the configuration this sprint.
-
-**Which change reduces the number of concurrent API calls during `terraform apply`?**
-
-- **A.** Run `terraform apply -refresh=false`, which stops Terraform from creating the records in parallel
-- **B.** Run `terraform apply -parallelism=3`, which lowers how many graph nodes Terraform walks at once
-- **C.** Add `depends_on` between consecutive records so that Terraform must create them one after another
-- **D.** Run `terraform apply -target` for each record in turn, which is the supported way to batch API calls
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-#### Explanation
-Why do 60 records hit the API together? Terraform walks the dependency graph in parallel: as soon as the zone exists, every record is eligible, and by default up to 10 nodes are processed concurrently. `-parallelism=3` lowers that limit for this run without touching the configuration, which trades speed for fewer simultaneous requests.
-
-#### Distractor Analysis
-- **Why A is incorrect**: `-refresh=false` skips reading existing objects. It does not change how many creates run at once, and it can produce an incomplete plan.
-- **Why C is incorrect**: A `depends_on` chain would serialize the records, but it is a configuration change, which the team cannot make this sprint.
-- **Why D is incorrect**: Targeting is for exceptional recovery, not routine batching, and 60 targeted applies would leave the configuration partially applied between runs.
-</details>
-
----
-
-### Question 10: An apply that fails halfway (Objective 3e)
-
-`terraform apply` is creating five new `aws_instance` resources through `for_each`. Three are created successfully; then the EC2 API returns `InstanceLimitExceeded` for the other two, and the command exits with an error. The account's quota increase is approved an hour later.
-
-**Which statement describes the situation and the correct next step?**
-
-- **A.** The three instances exist and are in state; after the quota increase, a new `terraform apply` creates only the missing two
-- **B.** Terraform rolled back the three successful creates, so the next apply starts over and creates all five instances again
-- **C.** The three instances exist but are not in state, because Terraform writes state only after an apply fully succeeds
-- **D.** The three instances exist and are in state, but they are marked tainted, so the next apply replaces all three of them
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-Is an apply a transaction? No. Terraform records each object in state when apply finishes, including when another operation returns an error; it does not roll back successful creates. When the run fails, the three successful instances are already in state and the two failed ones were never created. After the quota increase, the next plan compares the configuration (five instances) with state (three) and proposes two creates.
-
-#### Distractor Analysis
-- **Why B is incorrect**: Terraform does not undo completed operations when another operation fails.
-- **Why C is incorrect**: A failed apply saves successful changes so the next plan can account for them.
-- **Why D is incorrect**: An object is marked tainted only when its own creation partly fails, for example when a provisioner errors. A sibling's failure does not taint successful instances.
-</details>
-
----
-
-### Question 11: A protected object in a teardown plan (Objective 3f)
-
-A local sandbox configuration manages a task queue and an independent test database. Both exist in state and in the cloud. The database block includes `lifecycle { prevent_destroy = true }`. An engineer runs `terraform destroy -auto-approve` against the complete configuration.
-
-**What happens to the two objects during this command?**
-
-- **A.** Terraform deletes the queue and reports a warning for the database
-- **B.** Terraform deletes both because auto-approval overrides lifecycle protections
-- **C.** Terraform deletes the queue and removes the database binding from state
-- **D.** Terraform rejects the destroy plan and leaves both objects in place
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: D**
-
-#### Explanation
-Can Terraform apply a destroy plan that violates the database lifecycle rule? The rule produces a planning error. Execution never reaches the apply step for the queue or the database.
-
-#### Distractor Analysis
-- **Why A is incorrect**: The error invalidates the whole plan, including operations on independent objects.
-- **Why B is incorrect**: Auto-approval skips the confirmation prompt only after planning succeeds.
-- **Why C is incorrect**: A failed destroy plan does not forget the database or apply any queue deletion.
-</details>
-
----
-
-### Question 12: Formatting checks that miss modules (Objective 3g)
-
-A repository has its root configuration at the top level and reusable modules in `modules/network/` and `modules/compute/`. The CI job runs `terraform fmt -check` at the repository root and passes, yet a reviewer later finds badly indented blocks in `modules/network/main.tf`.
-
-**Which CI command fails the build whenever any `.tf` file in the repository is not in canonical format?**
-
-- **A.** `terraform fmt -diff`, which prints every difference it finds and returns a non-zero exit code when there are any
-- **B.** `terraform validate`, which also enforces the canonical formatting of every module that the configuration calls
-- **C.** `terraform fmt -check -recursive`, which also scans subdirectories and exits non-zero when a file needs changes
-- **D.** `terraform fmt -write=false`, which checks every file without rewriting it and exits non-zero if changes are needed
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-#### Explanation
-Why did the first check pass? By default `terraform fmt` processes only the current directory, so files under `modules/` were never examined. `-recursive` adds subdirectories, and `-check` turns the run into a test: nothing is rewritten, the offending file names are listed, and the exit status is non-zero (3) when any file needs formatting. Adding `-diff` would also print what would change.
-
-#### Distractor Analysis
-- **Why A is incorrect**: Without `-check`, `fmt -diff` rewrites the files and exits 0, so CI never fails; it also skips subdirectories.
-- **Why B is incorrect**: `validate` checks syntax and internal consistency, not style.
-- **Why D is incorrect**: `-write=false` only prevents rewriting. The exit status stays 0, and subdirectories are still skipped.
-</details>
-
----
-
-### Question 13: Writing a new configuration alone (Objective 3a)
-
-An engineer is adding resources to an initialized configuration. Before submitting the branch, they need to see whether each edit proposes creation, update or replacement. The review must leave infrastructure unchanged.
-
-**Which feedback loop meets the review requirement?**
-
-- **A.** Run `terraform validate` after each edit and use that result as the change preview
-- **B.** Run `terraform plan` after each edit and inspect the proposed resource actions
-- **C.** Run `terraform apply` after each edit and inspect state to discover what changed
-- **D.** Run `terraform show` after each edit and compare the displayed resource attributes
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: B**
-
-#### Explanation
-Which command previews resource actions before an apply? A normal plan refreshes the tracked objects, compares them with the edited configuration, and displays the proposed changes for review.
-
-#### Distractor Analysis
-- **Why A is incorrect**: Validation checks internal consistency. It does not calculate the resource actions for the current edit.
-- **Why C is incorrect**: `plan` already validates the configuration and shows its effect without changing anything. Applying every edit creates real infrastructure too early.
-- **Why D is incorrect**: With no path, `show` renders current state. It does not calculate a plan from the edited configuration.
-</details>
-
----
-
-### Question 14: What a bare `terraform apply` does (Objective 3e)
-
-In a working directory that is already initialized, an engineer runs `terraform apply` with no plan file and no options. The plan includes a new resource and the engineer approves it.
-
-**Which TWO things does Terraform do? (Select TWO)**
-
-- **A.** Runs `terraform init` again, so that providers are upgraded to the newest allowed versions
-- **B.** Creates a new execution plan, shows it, and waits for the engineer to type `yes`
-- **C.** Skips refreshing, because `apply` trusts the state recorded by the last run
-- **D.** Records the results, including new resource IDs and root output values, in the state
-- **E.** Rewrites the configuration files in canonical format before planning
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answers: B, D**
-
-#### Explanation
-What does `apply` do when you don't give it a plan? It plans first: it refreshes, computes the changes, prints them, and asks `Do you want to perform these actions?`, continuing only on `yes` (or with `-auto-approve`). After making the changes it writes the new state, including IDs and attributes of created objects and the root output values, and then prints the outputs. HashiCorp's official sample questions test exactly this behavior.
+What does `apply` do when you don't give it a plan? It plans first: it refreshes, computes the changes, prints them, and asks `Do you want to perform these actions?`, continuing only on `yes` (or with `-auto-approve`). After making the changes, it writes the new state, including the IDs and attributes of created objects and the root module's output values.
 
 #### Distractor Analysis
 - **Why A is incorrect**: `apply` never runs `init`, and only `init -upgrade` upgrades providers.
 - **Why C is incorrect**: `apply` refreshes by default, just like `plan`. `-refresh=false` turns that off.
-- **Why E is incorrect**: Formatting is a separate command, `terraform fmt`, and `apply` never edits your files.
+- **Why D is incorrect**: Formatting is a separate command, `terraform fmt`. `apply` never edits your files.
 </details>
 
 ---
 
-### Question 15: Tearing down through a restricted wrapper (Objective 3f)
+### Question 15 (Objective 3f)
 
-A CI wrapper allows only the `plan` and `apply` subcommands. A short-lived test environment must be torn down completely, without editing its configuration, and with the same plan-and-confirm behavior as `terraform destroy`.
+A CI wrapper allows only the `plan` and `apply` subcommands.
 
-**Which command does the same thing as `terraform destroy`?**
+**Which TWO approaches destroy every resource in the configuration, as `terraform destroy` would? (Select TWO)**
 
 - **A.** `terraform apply -destroy`
 - **B.** `terraform plan -destroy`
-- **C.** `terraform state rm` for each resource, followed by `terraform apply`
+- **C.** `terraform plan -destroy -out=d.tfplan`, then `terraform apply d.tfplan`
 - **D.** `terraform apply -refresh-only`
+- **E.** Remove each resource with `terraform state rm`, then run `terraform apply`
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answers: A, C**
+
+#### Explanation
+What is `terraform destroy`, really? The documentation calls it a convenience alias for `terraform apply -destroy`: it plans the destruction of every managed object, asks for confirmation, and destroys the objects in reverse dependency order. A destroy plan can also be saved with `plan -destroy -out` and applied later, which is the reviewed version of the same operation.
+
+#### Distractor Analysis
+- **Why B is incorrect**: `plan -destroy` only previews the destruction. Without applying it, nothing is destroyed.
+- **Why D is incorrect**: A refresh-only apply updates state from real infrastructure and never destroys anything.
+- **Why E is incorrect**: `state rm` is not allowed by the wrapper. It also only makes Terraform forget each object, and the next `apply` would create everything again while the originals keep running.
+</details>
+
+---
+
+### Question 16 (Objective 3g)
+
+**Which change does `terraform fmt` NOT make?**
+
+- **A.** Renaming the resource `webServer` to `web_server`
+- **B.** Converting tab or four-space indentation to two spaces
+- **C.** Removing extra spaces around `=`, as in `ami   =   var.ami_id`
+- **D.** Aligning the `=` signs of consecutive single-line arguments
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -421,26 +416,68 @@ A CI wrapper allows only the `plan` and `apply` subcommands. A short-lived test 
 **Correct Answer: A**
 
 #### Explanation
-What is `terraform destroy`, really? The documentation calls it "a convenience alias for `terraform apply -destroy`". It plans the destruction of every managed object, shows the plan, asks for confirmation, and then destroys the objects in reverse dependency order. Because it is an alias, `destroy` accepts most of the options that `apply` accepts.
+Does a formatter enforce naming conventions? No. `terraform fmt` rewrites indentation, spacing, and alignment, but it never renames identifiers. Renaming a resource changes its address, so you must do it yourself, together with a `moved` block, or Terraform plans to destroy `webServer` and create `web_server`.
 
 #### Distractor Analysis
-- **Why B is incorrect**: `plan -destroy` only previews the destruction. You could save it with `-out` and then run `apply` on that file, but the plan by itself destroys nothing.
-- **Why C is incorrect**: `state rm` makes Terraform forget each object, which keeps running and costing money, and the following `apply` would then create everything again.
-- **Why D is incorrect**: A refresh-only apply updates the state from reality and never destroys anything.
+- **Why B is incorrect**: `fmt` converts indentation to two spaces per level.
+- **Why C is incorrect**: `fmt` normalizes the spacing around `=`.
+- **Why D is incorrect**: `fmt` aligns the `=` signs of consecutive single-line arguments.
 </details>
 
 ---
 
-### Question 16: What `fmt` will not fix (Objective 3g)
+### Question 17 (Objective 3a)
 
-A reviewer flags four style problems in one resource block of a pull request.
+**True or False:** A successful `terraform plan` changes neither real infrastructure nor the state file.
 
-**Which problem does `terraform fmt` leave unchanged?**
+- **A.** True
+- **B.** False
 
-- **A.** Arguments indented with tabs or four spaces instead of two spaces
-- **B.** Extra spaces around an equals sign, as in `ami   =   var.ami_id`
-- **C.** The resource name `webServer`, which the style guide says should be `web_server`
-- **D.** Unaligned `=` signs across consecutive one-line arguments
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A (True)**
+
+#### Explanation
+Which step of the workflow actually changes anything? Apply. `terraform plan` refreshes objects in memory and computes the proposed actions, but it writes nothing to state and calls no create, update, or delete APIs. If a pull request job runs a plan and the change is merged without an apply, nothing has been provisioned.
+
+#### Distractor Analysis
+- **Why B (False) is incorrect**: Refresh results inside a plan are not persisted. Only an apply, including a refresh-only apply, writes state.
+</details>
+
+---
+
+### Question 18 (Objective 3c)
+
+**True or False:** `terraform validate` reports a reference to an undeclared variable, such as `var.regoin`, even when no variable values are supplied.
+
+- **A.** True
+- **B.** False
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: A (True)**
+
+#### Explanation
+Does Terraform need a value to know that a name doesn't exist? No. The module's `variable` blocks define which names exist, so `validate` reports `Reference to undeclared input variable` without any values. It does not require values for declared variables either.
+
+#### Distractor Analysis
+- **Why B (False) is incorrect**: Name resolution is part of validation's internal consistency check, and it needs no variable values, state, or credentials.
+</details>
+
+---
+
+### Question 19 (Objective 3e)
+
+CI saved a plan that sets an argument to `"alpha"`. Before the release job runs `terraform apply reviewed.tfplan`, someone edits the configuration to `"beta"`. The state has not changed.
+
+**What does the apply do?**
+
+- **A.** Applies `"beta"` after re-planning from the edited files
+- **B.** Prompts for approval because the configuration changed
+- **C.** Applies `"alpha"`, the value recorded in the saved plan
+- **D.** Fails because the edit made the saved plan stale
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -448,132 +485,64 @@ A reviewer flags four style problems in one resource block of a pull request.
 **Correct Answer: C**
 
 #### Explanation
-Does a formatter enforce resource naming conventions? No. `terraform fmt` rewrites indentation, spacing and alignment, but it never renames identifiers or reorders arguments. For example, it doesn't move `count` to the top of a block, although the style guide recommends that too. Renaming a resource changes its address, so you need to do it yourself, together with a `moved` block, or Terraform plans to destroy `webServer` and create `web_server`.
+What does saved-plan mode execute? The decisions recorded in the plan file, including the original value `"alpha"`. Terraform does not re-read the edited files to build a new plan. The next normal plan will propose changing the value to `"beta"`.
 
 #### Distractor Analysis
-- **Why A is incorrect**: `fmt` converts indentation to two spaces per level.
-- **Why B is incorrect**: `fmt` normalizes the spaces around `=`.
-- **Why D is incorrect**: `fmt` aligns the `=` signs of consecutive one-line arguments.
+- **Why A is incorrect**: Applying a saved plan never builds a new plan from the edited files.
+- **Why B is incorrect**: Applying a saved plan file skips the interactive approval.
+- **Why D is incorrect**: A plan becomes stale when the state changes. Editing source files does not write state.
 </details>
 
 ---
 
-### Question 17: Reviewing a plan before deployment (Objective 3a)
+### Question 20 (Objective 3f)
 
-A pull request job runs a successful speculative plan against the shared state. The plan proposes adding a queue. The team merges the change, but no deployment job runs. What has happened to the queue?
+A configuration manages a network, a service that references the network, and an independent cache.
 
-- **A.** The queue exists pending an update to the state file
-- **B.** Creation is waiting for the next backend lock release
-- **C.** The merge converts the speculative plan into an apply
-- **D.** The queue exists only in the proposed changes
+**Which objects does `terraform destroy -target` on the network plan to destroy?**
 
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
+- **A.** The network only
+- **B.** The network and the service that depends on it
+- **C.** The network, the service, and the cache
+- **D.** The service only, leaving the network in place
 
-**Correct Answer: D**
-
-#### Explanation
-Which workflow step calls the provider to create the queue? Apply does. A speculative plan previews the requested change and a merge alone runs no Terraform command.
-
-#### Distractor Analysis
-- **Why A is incorrect**: A successful plan does not provision the queue.
-- **Why B is incorrect**: Releasing the plan lock does not schedule an apply.
-- **Why C is incorrect**: Merging a commit has no execution effect without a deployment workflow.
-</details>
-
----
-
-### Question 18: Validating a typo with unknown input (Objective 3c)
-
-A root module declares the required variable `region`. An output expression reads `var.regoin`. CI has the installed dependencies but supplies no variable values. What will `terraform validate` report?
-
-- **A.** Success because the expression belongs to an output
-- **B.** An undeclared variable reference in the output expression
-- **C.** A missing value for the declared variable `region`
-- **D.** An unknown provider region during API validation
-
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: B**
 
 #### Explanation
-Can Terraform resolve the name without a concrete region? Yes. The module declarations are enough to establish that no variable named regoin exists.
+What must go before a network can be deleted? Everything that depends on it. When you target an object for destruction, Terraform includes the objects that depend on it, here the service. The cache has no dependency path to the network, so it stays.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Output expressions are checked as part of the module.
-- **Why C is incorrect**: Generic validation does not require values for all root inputs.
-- **Why D is incorrect**: The error arises from name resolution within the module.
+- **Why A is incorrect**: Destroy targeting also includes the dependents of the selected object.
+- **Why C is incorrect**: The independent cache is outside the targeted destroy graph.
+- **Why D is incorrect**: The targeted network itself is part of the destroy plan.
 </details>
 
 ---
 
-### Question 19: Editing a file after plan approval (Objective 3e)
+### Question 21 (Objective 3g)
 
-CI saves a plan that sets a resource input to `"alpha"`. Before approval, a local edit changes the input to `"beta"`. The state and provider installation stay unchanged. The release job runs `terraform apply reviewed.tfplan`. Which value does it apply?
-
-- **A.** Beta, after an automatic refresh of the root configuration
-- **B.** Beta, after a prompt to approve the local change
-- **C.** Alpha, from the configuration captured in the saved plan
-- **D.** Neither, because a local edit invalidates the state serial
-
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-#### Explanation
-Which input does saved-plan mode execute? It uses the saved decisions, including the original value alpha. A subsequent normal plan can propose beta.
-
-#### Distractor Analysis
-- **Why A is incorrect**: Saved-plan apply does not build a new plan from the edited files.
-- **Why B is incorrect**: Passing the saved plan skips interactive approval.
-- **Why D is incorrect**: Editing source code does not by itself write state.
-</details>
-
----
-
-### Question 20: Limiting a destroy plan (Objective 3f)
-
-A disposable local environment contains a network, a service that references that network, and an independent build cache. A teardown job previews a destroy plan targeting the network. Which objects are planned for destruction?
-
-- **A.** The network and its dependent service
-- **B.** The network alone, leaving the service in place
-- **C.** The network, service and independent cache
-- **D.** The service alone, leaving the network in place
-
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-What must be removed before a dependency can be destroyed? The destroy graph includes the service that depends on the targeted network. The unrelated cache has no dependency path to it.
-
-#### Distractor Analysis
-- **Why B is incorrect**: Destroy targeting also includes dependents of the selected object.
-- **Why C is incorrect**: The independent cache lies outside the targeted destroy graph.
-- **Why D is incorrect**: The named network itself is part of the destroy plan.
-</details>
-
----
-
-### Question 21: Printing a formatting preview (Objective 3g)
-
-A maintainer needs the proposed layout changes to `main.tf` as a unified diff. A successful preview must exit zero even if layout would change, and the source file must stay byte-for-byte identical. Which invocation meets that requirement for valid HCL?
+**Which command prints the changes `terraform fmt` would make to `main.tf` as a diff, leaves the file unchanged, and exits with status 0?**
 
 - **A.** `terraform fmt -diff main.tf`
 - **B.** `terraform fmt -check -diff main.tf`
 - **C.** `terraform fmt -list=false main.tf`
 - **D.** `terraform fmt -write=false -diff main.tf`
 
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: D**
 
 #### Explanation
-Which flags control writing and showing changes independently? Disabling writes preserves the source, and diff displays the change. Without check mode, a successful preview exits zero.
+Which flags control writing and showing changes independently? `-write=false` keeps the source file untouched, and `-diff` prints the changes. Without `-check`, the command exits with status 0 even when formatting would change.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Diff alone still allows the formatter to write the file.
-- **Why B is incorrect**: Check mode reports a nonzero exit status for a formatting difference.
-- **Why C is incorrect**: Disabling the filename list neither prevents writes nor requests a diff.
+- **Why A is incorrect**: `-diff` alone still rewrites the file.
+- **Why B is incorrect**: `-check` exits with status 3 when a file needs formatting.
+- **Why C is incorrect**: `-list=false` only hides the list of file names. The file is still rewritten, and no diff is printed.
 </details>
 
 ---

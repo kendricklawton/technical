@@ -147,7 +147,7 @@ A collection of technical concepts, hands-on lab architectures, certifications, 
   - [Domain 6: Terraform State Management (`6a`–`6d`)](./Terraform_Associate/Domain_6_Terraform_State_Management/Study_Guide.md)
   - [Domain 7: Maintain Infrastructure with Terraform (`7a`–`7c`)](./Terraform_Associate/Domain_7_Maintain_Infrastructure/Study_Guide.md)
   - [Domain 8: HCP Terraform (`8a`–`8d`)](./Terraform_Associate/Domain_8_HCP_Terraform/Study_Guide.md)
-  - [Comprehensive Practice Exams Suite (4 Mock Exams, 132 Practice Questions)](./Terraform_Associate/Practice_Exams/README.md): the 57-question full-length simulation has a [separate answer key](./Terraform_Associate/Practice_Exams/Practice_Exam_4_Answer_Key.md), and each domain folder also has a scenario quiz (105 quiz questions in total)
+  - [Comprehensive Practice Exams Suite (4 Mock Exams, 132 Practice Questions)](./Terraform_Associate/Practice_Exams/README.md): the 57-question full-length simulation has a [separate answer key](./Terraform_Associate/Practice_Exams/Practice_Exam_4_Answer_Key.md), and each domain folder also has an exam-style quiz with multiple choice, "Select TWO" and true/false questions (105 quiz questions in total)
 
 ---
 

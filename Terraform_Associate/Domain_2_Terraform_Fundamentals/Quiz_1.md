@@ -2,38 +2,32 @@
 
 **Exam:** HashiCorp Certified: Terraform Associate (004)
 **Domain weight:** n/a (HashiCorp publishes no domain weights)
-**Format:** 11 scenario questions · answers hidden · full distractor analysis
+**Format:** 11 exam-style questions (7 multiple choice · 2 multiple answer · 2 true/false) · about 1 minute each · answers hidden · full distractor analysis
 
 ---
 
-### Question 1: A version constraint you did not write (Objective 2a)
+### Question 1 (Objective 2a)
 
-The root module requires `hashicorp/aws >= 5.30, < 6.0`. A new child module requires `hashicorp/aws >= 6.0` and receives a separate AWS provider configuration for its account. CI runs a fresh `terraform init` with both 5.x and 6.x packages available.
+**True or False:** Terraform selects a single version of each provider for the entire configuration, so the root module and all of its child modules use the same version.
 
-**Why does initialization fail?**
-
-- **A.** Each alias installs its own release, and the child must declare the exact 6.x version to install
-- **B.** Both modules require the same provider source, and no release satisfies both version constraints
-- **C.** Only the root constraint governs installation, so the child must inherit its caller's local provider name
-- **D.** The child needs its own dependency lock file before Terraform can install a second major version
+- **A.** True
+- **B.** False
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: A (True)**
 
 #### Explanation
-How many versions can Terraform select for one provider source in a configuration? It selects one release compatible with every module. The root excludes 6.0 and above, while the child requires at least 6.0. Use compatible module requirements before running `init` again.
+How many versions of `hashicorp/aws` can one configuration use? Exactly one. Terraform combines the version constraints from every module and selects the newest release that satisfies all of them, then records that one selection in the root module's `.terraform.lock.hcl`. If the root requires `>= 5.30, < 6.0` and a child module requires `>= 6.0`, no release satisfies both, so `terraform init` fails until the constraints are made compatible.
 
 #### Distractor Analysis
-- **Why A is incorrect**: An alias selects another configuration of the same installed provider. An exact child constraint cannot resolve this conflict.
-- **Why C is incorrect**: Terraform considers the child's version constraint as well. Local names can differ between modules that use the same provider source.
-- **Why D is incorrect**: The root configuration's lock file records the selected release for each provider source. A lock file in a child module cannot select another release for the caller.
+- **Why B (False) is incorrect**: Child modules cannot pin their own copy of a provider. An `alias` adds another configuration (region, credentials) of the same installed version; it never installs a second version.
 </details>
 
 ---
 
-### Question 2: What `-upgrade` actually picks (Objective 2a)
+### Question 2 (Objective 2a)
 
 A configuration contains:
 
@@ -48,14 +42,41 @@ terraform {
 }
 ```
 
-The committed `.terraform.lock.hcl` records `hashicorp/aws` 6.12.1. The registry now offers 6.12.4, 6.13.0, and 6.22.0. An engineer runs `terraform init -upgrade`.
+The lock file records `hashicorp/aws` 6.12.1. The registry also offers 6.12.4, 6.13.0, and 6.22.0.
 
-**Which `hashicorp/aws` version does the command select?**
+**Which version does `terraform init -upgrade` select?**
 
-- **A.** `6.12.1`, because the version recorded in the lock file always wins over newer releases that also match
-- **B.** `6.22.0`, because `~>` allows any newer minor or patch release within the same major version
-- **C.** `6.13.0`, because `~>` allows the next minor release but blocks anything two or more minors ahead
-- **D.** `6.12.4`, because `-upgrade` ignores the locked selection and `~> 6.12.0` allows only 6.12.x releases
+- **A.** 6.12.1
+- **B.** 6.12.4
+- **C.** 6.13.0
+- **D.** 6.22.0
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B**
+
+#### Explanation
+Which part of the version may move? The `~>` operator lets only the rightmost component you wrote increase, so `~> 6.12.0` means `>= 6.12.0, < 6.13.0`. A plain `terraform init` would reuse the locked 6.12.1. The `-upgrade` flag tells Terraform to ignore the locked selection and pick the newest version that satisfies the constraint, which is 6.12.4. It then rewrites `.terraform.lock.hcl`, and that change should be reviewed and committed.
+
+#### Distractor Analysis
+- **Why A is incorrect**: That is what `terraform init` does without `-upgrade`. The flag exists to override the locked selection.
+- **Why C is incorrect**: `~>` has no "next minor release" rule. With the patch component written, the minor version cannot change at all.
+- **Why D is incorrect**: That would be the result of `~> 6.12`, with two components, which allows any `6.x` release from 6.12 upward.
+</details>
+
+---
+
+### Question 3 (Objective 2a)
+
+A `.terraform.lock.hcl` file was generated on a `darwin_arm64` laptop that installs providers from a network mirror. On a `linux_amd64` CI runner, `terraform init` now fails because the provider package doesn't match any checksum in the lock file.
+
+**Which command fixes the lock file while keeping checksum verification?**
+
+- **A.** `terraform init -upgrade`
+- **B.** `terraform providers mirror -platform=linux_amd64 ./mirror`
+- **C.** `terraform init -lockfile=readonly`
+- **D.** `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64`
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -63,34 +84,26 @@ The committed `.terraform.lock.hcl` records `hashicorp/aws` 6.12.1. The registry
 **Correct Answer: D**
 
 #### Explanation
-Which part of the version may move? The `~>` operator lets only the rightmost component you wrote increase. With three components, `~> 6.12.0` means `>= 6.12.0, < 6.13.0`. A plain `terraform init` would reinstall the locked 6.12.1, but `-upgrade` tells Terraform to disregard the lock file's selection and pick the newest version that satisfies the constraint, 6.12.4. It then rewrites `.terraform.lock.hcl`, and that change should be reviewed and committed.
+Why does the lock file hold only one usable checksum? When Terraform installs a provider from a mirror instead of its origin registry, it can record only the checksum of the package it actually installed, here the `darwin_arm64` build. `terraform providers lock` asks the origin registry for the official checksums of every `-platform` you list and records them. Commit the updated file, and `terraform init` then verifies packages on both platforms.
 
 #### Distractor Analysis
-- **Why A is incorrect**: That is what `terraform init` does without `-upgrade`. The flag exists precisely to override the locked selection.
-- **Why B is incorrect**: That would be the behaviour of `~> 6.12` (two components). The third component in `~> 6.12.0` pins the minor version.
-- **Why C is incorrect**: `~>` has no "next minor only" rule. With a patch component written, no minor change is allowed at all.
+- **Why A is incorrect**: `-upgrade` discards the reviewed selection, may move to a newer version, and still records only the runner's own checksum from the mirror.
+- **Why B is incorrect**: `terraform providers mirror` downloads provider packages into a directory so you can build a mirror. It does not change the lock file.
+- **Why C is incorrect**: `-lockfile=readonly` makes `terraform init` fail instead of updating the lock file. It enforces the file; it does not repair it.
 </details>
 
 ---
 
-### Question 3: Lock file checksums from a mirror (Objective 2a)
+### Question 4 (Objective 2b)
 
-Developers install providers through a company network mirror configured in their CLI configuration file. A developer on an Apple Silicon laptop (`darwin_arm64`) added `hashicorp/aws`, ran `terraform init`, and committed the new `.terraform.lock.hcl`. The Linux CI runner (`linux_amd64`) uses the same mirror and now fails `terraform init` with:
+The root module declares `datadog = { source = "DataDog/datadog" }` in `required_providers`. A child module uses `datadog_monitor` resources but has no `required_providers` block.
 
-```text
-Error: Failed to install provider
+**What happens when you run `terraform init`?**
 
-Error while installing hashicorp/aws v6.18.0: the current package for
-registry.terraform.io/hashicorp/aws 6.18.0 doesn't match any of the checksums
-previously recorded in the dependency lock file
-```
-
-**Which fix lets every platform install the same version while keeping checksum verification in place?**
-
-- **A.** From a host with registry access, run `terraform providers lock -platform=darwin_arm64 -platform=linux_amd64` and commit the updated lock file
-- **B.** Delete `.terraform.lock.hcl` in the CI job before `terraform init`, so the runner records its own checksums each run
-- **C.** Run `terraform init -upgrade` in CI so the runner selects a version again and rewrites the lock file for Linux
-- **D.** Add `.terraform.lock.hcl` to `.gitignore` so each machine keeps the checksums from its own first `terraform init`
+- **A.** Initialization fails because the child module implies `hashicorp/datadog`, which does not exist
+- **B.** The child module inherits the `DataDog/datadog` source address from the root module
+- **C.** Initialization succeeds, but the child module's resources are skipped until it has a provider block
+- **D.** Terraform installs a second copy of `DataDog/datadog` for use by the child module only
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -98,78 +111,21 @@ previously recorded in the dependency lock file
 **Correct Answer: A**
 
 #### Explanation
-Why did the laptop record only one checksum? When a provider comes from a mirror instead of its origin registry, Terraform can only record the checksum of the package it actually installed, here the `darwin_arm64` build. The Linux package therefore matches nothing in the lock file. `terraform providers lock` contacts the origin registry by default, verifies the signed official checksums, and records enough of them to cover every `-platform` you list. Future `terraform init` runs on either platform then verify the mirror's packages against the official checksums.
+Do child modules inherit provider source addresses? No. Provider requirements are declared per module. When a child uses a `datadog_*` resource without declaring the local name `datadog`, Terraform assumes the default `hashicorp` namespace and looks for `hashicorp/datadog`, which the registry does not have. Adding `datadog = { source = "DataDog/datadog" }` to the child's own `required_providers` fixes it. The root's default `datadog` provider configuration is then passed to the child automatically.
 
 #### Distractor Analysis
-- **Why B is incorrect**: Deleting the lock file on every run turns off the "trust on first use" protection and lets the runner select a different version.
-- **Why C is incorrect**: `-upgrade` discards the reviewed selection, may move to a newer version, and records checksums only for the runner's own platform from the mirror.
-- **Why D is incorrect**: Without a committed lock file, machines can drift to different versions and nothing is reviewed in version control, which is the opposite of the goal.
+- **Why B is incorrect**: Child modules inherit provider *configurations*, never source addresses. Each module maps its own local names to sources.
+- **Why C is incorrect**: Terraform never skips resources. A provider block also would not fix the source address that the local name resolves to.
+- **Why D is incorrect**: Terraform installs one package per provider source for the whole configuration, and the child's requirement points at a different source anyway.
 </details>
 
 ---
 
-### Question 4: A third-party provider inside a child module (Objective 2b)
+### Question 5 (Objective 2b)
 
-The root module of a monitoring configuration declares:
-
-```hcl
-terraform {
-  required_providers {
-    datadog = {
-      source  = "DataDog/datadog"
-      version = "~> 3.60"
-    }
-  }
-}
-```
-
-A local child module, `./modules/alerts`, contains only `datadog_monitor` resources and no `terraform` block. `terraform init` installs `datadog/datadog` and then fails:
-
-```text
-Error: Failed to query available provider packages
-
-Could not retrieve the list of available versions for provider
-hashicorp/datadog: provider registry registry.terraform.io does not have a
-provider named registry.terraform.io/hashicorp/datadog
-```
-
-**Which change fixes the error while keeping the module reusable?**
-
-- **A.** Add `provider = datadog` to each `datadog_monitor` resource in the child module so it uses the root's configuration
-- **B.** Pass `providers = { datadog = datadog }` in the root's module block so the child receives the root configuration
-- **C.** Add a `required_providers` entry with `source = "DataDog/datadog"` to a `terraform` block in the child module
-- **D.** Add an empty `provider "datadog" {}` block to the child module so that it inherits the root's source address
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-#### Explanation
-Where does `hashicorp/datadog` come from? Provider requirements are declared per module, and child modules do not inherit source addresses. When the child uses a `datadog_*` resource without declaring the local name `datadog`, Terraform assumes the default namespace and looks for `hashicorp/datadog`, which does not exist. Declaring `datadog = { source = "DataDog/datadog" }` in the child fixes the mapping. The root's default `datadog` provider configuration is then passed to the child automatically, and the module stays free of provider blocks.
-
-#### Distractor Analysis
-- **Why A is incorrect**: The `provider` meta-argument selects a configuration by local name, and inside the child the name `datadog` still resolves to `hashicorp/datadog`.
-- **Why B is incorrect**: A `providers` map passes configurations, not source addresses. Terraform rejects it with "Provider type mismatch" because the two modules disagree about what `datadog` means.
-- **Why D is incorrect**: An empty provider block is a deprecated proxy configuration, and without a `required_providers` entry it still implies `hashicorp/datadog`.
-</details>
-
----
-
-### Question 5: Resources that belong to another provider (Objective 2b)
-
-A team needs a Cloud Armor feature that is available only in the `google-beta` provider. It adds:
+A configuration declares `google-beta = { source = "hashicorp/google-beta" }` and contains:
 
 ```hcl
-terraform {
-  required_providers {
-    google-beta = {
-      source  = "hashicorp/google-beta"
-      version = ">= 6.0"
-    }
-  }
-}
-
 provider "google-beta" {
   project = "acme-edge-prod"
   region  = "us-central1"
@@ -180,34 +136,34 @@ resource "google_compute_security_policy" "edge" {
 }
 ```
 
-`terraform init` unexpectedly installs `hashicorp/google` as well, and the plan fails because that provider has no project configured.
+`terraform init` also installs `hashicorp/google`, and the plan fails because that provider has no project configured.
 
-**Which change makes Terraform manage this resource with the configured `google-beta` provider?**
+**Which change makes Terraform manage the resource with the `google-beta` configuration?**
 
-- **A.** Move the resource into `google-beta.tf` beside the existing `provider "google-beta"` configuration
-- **B.** Add `alias = "beta"` to the provider block and set `provider = google.beta` in the resource block
-- **C.** Delete `.terraform.lock.hcl` and re-run `terraform init`, so Terraform stops adding `hashicorp/google`
-- **D.** Add `provider = google-beta` to the resource block so it stops using an implied `google` provider
+- **A.** Move the resource into a file named `google-beta.tf` next to the provider block
+- **B.** Add `alias = "beta"` to the provider block and `provider = google.beta` to the resource
+- **C.** Add `provider = google-beta` to the resource block
+- **D.** Rename the resource type to `google-beta_compute_security_policy`
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: D**
+**Correct Answer: C**
 
 #### Explanation
-How does Terraform choose a provider for a resource that has no `provider` argument? It takes the first word of the resource type, here `google`, as a provider local name. That name is not declared, so Terraform implies `hashicorp/google`, installs it, and uses its empty default configuration. The `google-beta` provider implements the same `google_*` resource types, so `provider = google-beta` on the resource selects the configuration you actually wrote.
+How does Terraform choose a provider for a resource that has no `provider` argument? It treats the first word of the resource type, here `google`, as a provider local name. That name is not declared, so Terraform implies `hashicorp/google`, installs it, and uses its empty default configuration. The `google-beta` provider implements the same `google_*` resource types, so `provider = google-beta` selects the configuration you wrote.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Terraform loads the module’s configuration files together. The filename does not bind resources to provider configurations.
+- **Why A is incorrect**: Terraform loads every file in the module together. File names never bind resources to provider configurations.
 - **Why B is incorrect**: An alias on the `google-beta` block is referenced as `google-beta.beta`. `google.beta` names an alias of the `google` provider, which does not exist.
-- **Why C is incorrect**: The extra requirement comes from the resource type's prefix in the configuration, so `terraform init` adds `hashicorp/google` again.
+- **Why D is incorrect**: No such resource type exists. The `google-beta` provider uses the same `google_*` type names as the `google` provider.
 </details>
 
 ---
 
-### Question 6: Every provider block has an alias (Objective 2c)
+### Question 6 (Objective 2c)
 
-A configuration defines two AWS provider configurations and one bucket:
+A configuration contains:
 
 ```hcl
 provider "aws" {
@@ -225,122 +181,41 @@ resource "aws_s3_bucket" "audit" {
 }
 ```
 
-The CI runner sets no AWS region environment variables and has no shared AWS config file. The engineer expected the bucket to land in `us-east-1` because that block comes first.
+No AWS region is set in the environment or in a shared config file.
 
-**What does Terraform do with `aws_s3_bucket.audit`?**
+**Which provider configuration does `aws_s3_bucket.audit` use?**
 
-- **A.** It uses the first `aws` provider block in the file, so the bucket is created in `us-east-1` as the engineer expected
-- **B.** It uses an implied empty default `aws` configuration with no region, so neither alias supplies a region to the bucket
-- **C.** It fails validation because every resource must set `provider` once two or more aliased configurations exist
-- **D.** It creates the bucket in both regions, once per aliased configuration, because the resource selects no provider
+- **A.** `aws.use1`, the first `aws` block in the file
+- **B.** Both aliases, creating one bucket in each region
+- **C.** None, because validation requires a `provider` argument
+- **D.** An implied, empty default `aws` configuration
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
 
-**Correct Answer: B**
+**Correct Answer: D**
 
 #### Explanation
-Which configuration is the default when every block has an alias? None of them. A resource without a `provider` argument uses the default (unaliased) configuration, and if you write only aliased blocks, Terraform creates an implied empty default configuration. Neither aliased region carries over to that configuration. The fix is to set `provider = aws.use1` on the bucket or to remove the alias from the block that should be the default.
+Which configuration is the default when every block has an alias? None of them. A resource without a `provider` argument uses the default (unaliased) configuration. If you write only aliased blocks, Terraform creates an implied empty default configuration, and neither alias's region carries over to it. The plan then fails for lack of a region. Fix it with `provider = aws.use1` on the bucket, or by removing the alias from the block that should be the default.
 
 #### Distractor Analysis
 - **Why A is incorrect**: Block order never selects a provider configuration. Only the `provider` meta-argument or the unaliased default does.
-- **Why C is incorrect**: Omitting `provider` is valid; Terraform simply falls back to the default configuration, which is empty here.
-- **Why D is incorrect**: A resource instance is managed by exactly one provider configuration. Terraform never fans a resource out across aliases.
+- **Why B is incorrect**: Exactly one provider configuration manages each resource instance. Terraform never fans a resource out across aliases.
+- **Why C is incorrect**: Omitting `provider` is valid. Terraform falls back to the default configuration, which is empty here.
 </details>
 
 ---
 
-### Question 7: Retiring a secondary provider configuration (Objective 2c)
+### Question 7 (Objective 2c)
 
-A root configuration managed a queue with the aliased provider configuration `aws.archive`. The team removed both the queue block and the alias in one commit. State still tracks the queue, and planning reports `Provider configuration not present`. The queue must be deleted by the next approved apply.
+A queue was managed through the aliased configuration `aws.archive` and must now be destroyed. An engineer deleted both the queue's resource block and the `aws.archive` provider block, and `terraform plan` now fails with `Provider configuration not present`.
 
-**Which repair lets Terraform plan and perform that deletion?**
+**What lets Terraform plan the destroy?**
 
-- **A.** Restore the original alias with access to the archive account and keep it through the deletion
-- **B.** Add the archive account’s region to the default provider configuration and leave the alias absent
-- **C.** Remove the queue’s address from state before planning the deletion
-- **D.** Run `terraform init -upgrade` to restore missing provider configurations from the lock file
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-What tells Terraform which configuration to use after the queue block disappears? State retains the association with `aws.archive`. Restore that configuration so Terraform can refresh and delete the orphaned queue, then remove the alias after the apply.
-
-#### Distractor Analysis
-- **Why B is incorrect**: The default configuration has a different address. Matching the region does not restore the required alias.
-- **Why C is incorrect**: Forgetting the queue removes the binding Terraform needs to plan its deletion.
-- **Why D is incorrect**: The dependency lock file records provider packages. It cannot recreate a configuration for the archive account.
-</details>
-
----
-
-### Question 8: Deploying one module into two accounts (Objective 2c)
-
-A reusable audit module contains no provider blocks. The root defines `aws.finance` and `aws.research` with credentials for different accounts. An engineer wants an instance of the module in each account. The module’s AWS resources use its default provider.
-
-**Which design gives each deployment the intended credentials?**
-
-- **A.** Use one module block with `for_each`, and select its provider from `each.key` inside the providers map
-- **B.** Give the module an account-name input and have its resources use the input as their provider reference
-- **C.** Write two module blocks, mapping each child’s default AWS provider to its corresponding root alias
-- **D.** List both root aliases as child configuration aliases and call the child once without a providers map
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: C**
-
-#### Explanation
-When is a module instance associated with its provider configuration? Terraform establishes that association while building its graph. Separate calls can reuse the same module source with different static mappings, such as `providers = { aws = aws.finance }` and `providers = { aws = aws.research }`.
-
-#### Distractor Analysis
-- **Why A is incorrect**: All instances created by one module call with for_each share the same provider mapping.
-- **Why B is incorrect**: An input variable supplies a value. The provider meta-argument requires a provider configuration reference.
-- **Why D is incorrect**: Declaring accepted aliases does not supply credentials to the child or create separate deployments.
-</details>
-
----
-
-### Question 9: Destroy order without configuration (Objective 2d)
-
-An engineer deletes two blocks from a configuration: `aws_instance.app` and the `aws_security_group.app` that the instance referenced through `vpc_security_group_ids`. The plan shows that both will be destroyed, the instance first and then the security group, even though the configuration no longer contains the reference that created the dependency.
-
-**Where does Terraform get the ordering information for this destroy plan?**
-
-- **A.** From dependency metadata saved with each resource instance in state, which remains after the configuration is removed
-- **B.** From the cloud provider's API, which Terraform queries for attachments between objects before every destroy plan
-- **C.** From `.terraform.lock.hcl`, which records the dependency graph of the most recent successful apply operation
-- **D.** From the alphabetical order of resource types, because `aws_instance` sorts before `aws_security_group`
-
-<details>
-<summary><strong>Reveal Answer & Explanation</strong></summary>
-
-**Correct Answer: A**
-
-#### Explanation
-Normally Terraform derives order from references in the configuration, so what happens when the configuration is gone? State is more than a map of resource addresses to remote IDs: each resource instance also records the dependencies it had at its last apply. When blocks disappear, Terraform uses those recorded dependencies to destroy dependents before the objects they relied on. This metadata role, alongside mapping, performance caching, and team synchronization, is one of the documented purposes of state.
-
-#### Distractor Analysis
-- **Why B is incorrect**: Terraform does not ask providers to discover relationships. Ordering across providers would be impossible that way, so Terraform keeps its own record.
-- **Why C is incorrect**: The lock file records provider versions and checksums only. It contains no resource graph.
-- **Why D is incorrect**: Terraform never orders operations by resource type name.
-</details>
-
----
-
-### Question 10: State in Git (Objective 2d)
-
-A four-person team keeps `terraform.tfstate` in its Git repository. Twice this month, two engineers applied at the same time and one overwrote the other's state. Separately, a secret scanner flagged that the file contains the plaintext RDS master password, even though the input variable is declared with `sensitive = true`.
-
-**Which change addresses BOTH problems?**
-
-- **A.** Mark every output that touches the password `sensitive = true`, and add a pre-commit hook that runs `terraform fmt -check`
-- **B.** Move state to a remote backend that encrypts it, restricts access, and locks it, then remove the state file from Git
-- **C.** Encrypt `terraform.tfstate` in Git with git-crypt, and have engineers announce in chat before they run `terraform apply`
-- **D.** Add `terraform.tfstate` to `.gitignore` so that each engineer keeps a private copy of the state on their own laptop
+- **A.** Remove the queue from state with `terraform state rm`
+- **B.** Restore the `aws.archive` provider block until the destroy is applied
+- **C.** Run `terraform init -upgrade` to restore the missing configuration
+- **D.** Add the archive account's region to the default (unaliased) `aws` provider block
 
 <details>
 <summary><strong>Reveal Answer & Explanation</strong></summary>
@@ -348,36 +223,112 @@ A four-person team keeps `terraform.tfstate` in its Git repository. Twice this m
 **Correct Answer: B**
 
 #### Explanation
-Why did `sensitive = true` not help? It only redacts values in CLI output; Terraform still writes them to state and plan files in plaintext. A remote backend such as S3 with `use_lockfile = true` and encryption, or HCP Terraform, fixes both problems: locking blocks the second writer instead of letting it overwrite state, and encryption at rest with access controls limits who can read the secret. Because Git history keeps old commits, the exposed password should also be rotated, ideally to a write-only argument such as `password_wo` so it never reaches state again.
+Which configuration does Terraform use for a resource whose block is gone? State records the provider configuration that manages each resource, here `aws.archive`. Without that configuration, Terraform has no credentials or region to refresh and delete the queue. Restore the provider block (leaving the resource block deleted), apply the destroy, and then remove the provider block in a later change.
 
 #### Distractor Analysis
-- **Why A is incorrect**: `sensitive` changes only what the CLI displays, and `fmt -check` checks style. Neither keeps secrets out of state nor prevents concurrent writes.
-- **Why C is incorrect**: Encryption in Git helps confidentiality, but a chat announcement is not a lock. Two applies can still race and overwrite each other.
-- **Why D is incorrect**: Private copies diverge immediately, so each engineer works against a different version of reality and there is still no locking.
+- **Why A is incorrect**: `terraform state rm` makes Terraform forget the queue, but the queue keeps running. Nothing would delete it.
+- **Why C is incorrect**: `terraform init` installs provider plugins. It cannot recreate a provider configuration that was deleted from the code.
+- **Why D is incorrect**: The default configuration has a different address. State still points at `aws.archive`, so the error remains.
 </details>
 
 ---
 
-### Question 11: One remote object under two addresses (Objective 2d)
+### Question 8 (Objective 2c)
 
-A second team imports a shared DNS record into its own state. Both states now associate a different resource address with the same record ID. Why can later applies still interfere even if each backend has locking?
+**Which TWO statements about passing provider configurations to child modules are true? (Select TWO)**
 
-- **A.** The second import assigns the record a new provider ID
-- **B.** State locking requires the addresses to have identical names
-- **C.** Each state independently treats the record as its managed object
-- **D.** Terraform merges matching record IDs when it refreshes both states
+- **A.** One module block with `for_each` can map a different provider configuration to each instance
+- **B.** A child module called without a `providers` argument inherits the root's default provider configurations
+- **C.** A module input variable can hold a provider reference for the child's resources to use in `provider`
+- **D.** `providers = { aws = aws.finance }` makes the child's default `aws` configuration use the root's `aws.finance`
+- **E.** A reusable module should contain its own `provider` blocks with the credentials it needs
 
-<details><summary><strong>Reveal Answer & Explanation</strong></summary>
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answers: B, D**
+
+#### Explanation
+How does a child module get its provider configurations? By default it inherits the parent's default (unaliased) configurations. The `providers` map overrides that: `providers = { aws = aws.finance }` binds the child's default `aws` configuration to the root's `aws.finance`. To deploy one module into two accounts, you write two module blocks, each with its own static `providers` map.
+
+#### Distractor Analysis
+- **Why A is incorrect**: The `providers` map is static. Every instance created by one module block with `for_each` shares the same mapping.
+- **Why C is incorrect**: A variable holds a value. The `provider` meta-argument requires a static provider configuration reference.
+- **Why E is incorrect**: Reusable modules should leave provider configuration to the caller. A provider block with its own settings inside a module also prevents that module from being called with `count`, `for_each`, or `depends_on`.
+</details>
+
+---
+
+### Question 9 (Objective 2d)
+
+**Which TWO are purposes of Terraform state? (Select TWO)**
+
+- **A.** Mapping resource addresses in the configuration to real-world object IDs
+- **B.** Recording the provider versions and checksums selected by `terraform init`
+- **C.** Storing a copy of the configuration so a plan can run without the `.tf` files
+- **D.** Preventing changes to managed resources that are made outside Terraform
+- **E.** Recording dependencies so that Terraform can destroy objects whose blocks were removed
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answers: A, E**
+
+#### Explanation
+What would Terraform lose without state? It would not know which remote object each resource address manages. It would also lose metadata such as each instance's dependencies. That metadata matters when you delete two related blocks: the references are gone from the configuration, so Terraform uses the dependencies recorded in state to destroy the dependent object first. State also caches attribute values for performance and, in a remote backend, keeps a team working from one shared record.
+
+#### Distractor Analysis
+- **Why B is incorrect**: Provider versions and checksums live in the dependency lock file, `.terraform.lock.hcl`.
+- **Why C is incorrect**: State holds no configuration. Every plan reads the `.tf` files.
+- **Why D is incorrect**: Terraform cannot block out-of-band changes. It detects them as drift during the next plan.
+</details>
+
+---
+
+### Question 10 (Objective 2d)
+
+A team keeps `terraform.tfstate` in Git. Two concurrent applies have overwritten each other, and a scanner found a plaintext database password in the file even though its variable is marked `sensitive = true`.
+
+**Which change fixes BOTH problems?**
+
+- **A.** Mark every output that uses the password as `sensitive = true`
+- **B.** Encrypt the state file in the repository with git-crypt
+- **C.** Move state to a remote backend that supports locking, encryption, and access control
+- **D.** Add `terraform.tfstate` to `.gitignore` so each engineer keeps a local copy
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
 
 **Correct Answer: C**
 
 #### Explanation
-Where does Terraform record ownership? Each state stores its own address-to-object binding. Separate backend locks cannot coordinate two configurations that claim the same record.
+Why did `sensitive = true` not help? It only redacts values in CLI output; Terraform still writes them to state and plan files in plain text. A remote backend such as S3 with `use_lockfile = true` and encryption, or HCP Terraform, fixes both problems. Locking stops the second writer instead of letting it overwrite state, and encryption at rest with access controls limits who can read the secret. Git history keeps old commits, so the leaked password must also be rotated.
 
 #### Distractor Analysis
-- **Why A is incorrect**: Import records an existing provider identity.
-- **Why B is incorrect**: The lock belongs to a state and does not depend on resource names.
-- **Why D is incorrect**: A refresh reads remote objects for the current state. It does not merge separate states.
+- **Why A is incorrect**: `sensitive` changes only what the CLI displays. It neither removes values from state nor prevents concurrent writes.
+- **Why B is incorrect**: Encryption helps confidentiality, but Git has no state locking, so two applies can still overwrite each other.
+- **Why D is incorrect**: Private copies diverge immediately, and there is still no locking.
+</details>
+
+---
+
+### Question 11 (Objective 2d)
+
+**True or False:** State locking prevents conflicting changes when two different state files manage the same remote object.
+
+- **A.** True
+- **B.** False
+
+<details>
+<summary><strong>Reveal Answer & Explanation</strong></summary>
+
+**Correct Answer: B (False)**
+
+#### Explanation
+What does a lock protect? One state, against concurrent operations on that state. If a second team imports an object that another state already manages, each state treats the object as its own managed resource. Their locks are independent, so one configuration's apply can undo the other's changes. Each remote object should be bound to exactly one resource address in one state.
+
+#### Distractor Analysis
+- **Why A (True) is incorrect**: Locks are per state. Nothing coordinates two states that claim the same object.
 </details>
 
 ---

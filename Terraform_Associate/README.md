@@ -14,7 +14,7 @@ This curriculum follows the **Terraform Associate (004)** content list for **Ter
 3. **Day 12:** Practice Exam 4 (57 questions, 60 minutes, closed book). Aim for 80% or higher.
 4. **Days 13–14:** the [Master Cheat Sheet](./Terraform_Associate_004_Master_Cheat_Sheet.md) (section 9 lists the exam traps), then re-take any questions you missed.
 
-For each scenario, identify the constraint that rules out the closest alternative, then check your reasoning against the explanation.
+For each question, identify the detail that rules out the closest alternative, then check your reasoning against the explanation. On "Select TWO" questions, judge each option as true or false on its own, because eliminating options helps less than it does on single-answer questions.
 
 It also covers the modern workflows the 1.12 documentation uses throughout: `import`/`moved`/`removed` blocks, refresh-only mode, S3-native state locking (`use_lockfile`), variable sets, dynamic provider credentials and run triggers.
 
@@ -47,7 +47,7 @@ It also covers the modern workflows the 1.12 documentation uses throughout: `imp
 | **[Domain 6](./Domain_6_Terraform_State_Management/Study_Guide.md)** | **6. Terraform State Management** | `6a` – `6d` | Local backend (`terraform.tfstate`), State locking (`use_lockfile = true`, `force-unlock`; DynamoDB locking deprecated), Remote backends (`s3`, `azurerm`, `gcs`), partial backend configuration, `terraform_remote_state` data source, CLI Workspaces (`list`, `show`, `select`, `new`, `delete`), **Managing Drift & Declarative State Refactoring (`-refresh-only`, `moved` blocks, `removed` blocks)** · 11 quiz questions |
 | **[Domain 7](./Domain_7_Maintain_Infrastructure/Study_Guide.md)** | **7. Maintain Infrastructure with Terraform** | `7a` – `7c` | **Importing existing infrastructure (`import` block with `-generate-config-out` & `terraform import` CLI)**, Inspecting & manipulating state (`terraform state list`, `show`, `mv`, `rm`, `pull`), Verbose logging (`TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `TF_LOG_PATH`) · 10 quiz questions |
 | **[Domain 8](./Domain_8_HCP_Terraform/Study_Guide.md)** | **8. HCP Terraform** | `8a` – `8d` | Creating infrastructure with HCP Terraform (workspaces, runs, remote operations), Collaboration & Governance (**Teams & permissions, Sentinel & OPA policy enforcement, Private Registry, Health Assessments & Drift Detection, Dynamic Provider Credentials, Explorer, Change Requests**), **Organizing Workspaces & Projects (Projects, Variable Sets & precedence, Run Triggers, `tfe_outputs`)**, Integration (`cloud` block, `terraform login`, state migration, execution modes, workspace Terraform version), HCP Terraform vs. Terraform Enterprise · 13 quiz questions |
-| **[Practice Exams](./Practice_Exams/README.md)** | **Comprehensive Practice Exams Suite** | **Suite** | **4 practice exams (132 questions)**, plus **8 domain quizzes (105 questions)**. They test Terraform 1.12 behavior with scenario code snippets, and every answer includes a full distractor analysis |
+| **[Practice Exams](./Practice_Exams/README.md)** | **Comprehensive Practice Exams Suite** | **Suite** | **4 practice exams (132 questions)**, plus **8 domain quizzes (105 questions)**. They test Terraform 1.12 behavior. The quizzes use the real exam's question types and length (64 multiple choice, 21 "Select TWO", 20 true/false), and every answer includes a full distractor analysis |
 
 ---
 
